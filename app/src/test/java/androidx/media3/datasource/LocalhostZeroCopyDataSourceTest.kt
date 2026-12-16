@@ -187,6 +187,7 @@ class LocalhostZeroCopyDataSourceTest {
     @Test
     fun testHttpError404() {
         val serverSocket = ServerSocket(0)
+        serverSocket.soTimeout = 5_000
         val port = serverSocket.localPort
 
         val responseHeaders = "HTTP/1.1 404 Not Found\r\n" +
@@ -195,11 +196,17 @@ class LocalhostZeroCopyDataSourceTest {
 
         thread {
             try {
-                val client = serverSocket.accept()
-                val out = client.getOutputStream()
-                out.write(responseHeaders.toByteArray())
-                out.flush()
-                client.close()
+                serverSocket.accept().use { client ->
+                    client.soTimeout = 5_000
+                    val reader = client.getInputStream().bufferedReader()
+                    while (true) {
+                        val line = reader.readLine()
+                        if (line.isNullOrEmpty()) break
+                    }
+                    val out = client.getOutputStream()
+                    out.write(responseHeaders.toByteArray())
+                    out.flush()
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
