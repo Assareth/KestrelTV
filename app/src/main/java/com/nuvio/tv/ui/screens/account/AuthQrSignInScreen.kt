@@ -98,6 +98,7 @@ fun AuthQrSignInScreen(
     val isOnboardingMode = onContinue != null
     val useEmailLogin = viewModel.usesEmailPasswordLogin
     val useQrLogin = !useEmailLogin
+    val qrLoginConfigured = viewModel.isQrLoginConfigured
     val isApproved = remember(uiState.qrLoginStatus) {
         uiState.qrLoginStatus?.contains("approved", ignoreCase = true) == true
     }
@@ -135,9 +136,10 @@ fun AuthQrSignInScreen(
         }
     }
 
-    LaunchedEffect(uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested) {
+    LaunchedEffect(uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested, qrLoginConfigured) {
         if (
             useQrLogin &&
+            qrLoginConfigured &&
             !exitRequested &&
             uiState.authState !is AuthState.Loading &&
             !isSignedIn &&
@@ -208,6 +210,7 @@ fun AuthQrSignInScreen(
                 isSignedIn = isSignedIn,
                 isOnboardingMode = isOnboardingMode,
                 useEmailLogin = useEmailLogin,
+                qrLoginConfigured = qrLoginConfigured,
                 onSignIn = viewModel::signIn,
                 onRefreshOrSignOut = {
                     if (isSignedIn) {
@@ -321,13 +324,17 @@ private fun AuthQrLoginPane(
     isSignedIn: Boolean,
     isOnboardingMode: Boolean,
     useEmailLogin: Boolean,
+    qrLoginConfigured: Boolean,
     onSignIn: (String, String) -> Unit,
     onRefreshOrSignOut: () -> Unit,
     onBackOrContinue: () -> Unit,
     initialFocusRequester: FocusRequester
 ) {
+    val useQrLogin = !useEmailLogin
     val focusEmail = useEmailLogin && !isSignedIn
-    val focusMainAction = !focusEmail && !uiState.isLoading
+    val showRefreshAction = isSignedIn || (useQrLogin && qrLoginConfigured)
+    val focusRefreshAction = showRefreshAction && !focusEmail && !uiState.isLoading
+    val focusContinueAction = !focusEmail && !focusRefreshAction
     Column(
         modifier = modifier.padding(horizontal = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -368,7 +375,7 @@ private fun AuthQrLoginPane(
                 initialFocusRequester = initialFocusRequester
             )
         } else {
-            AuthQrCodeBlock(uiState = uiState)
+            AuthQrCodeBlock(uiState = uiState, qrLoginConfigured = qrLoginConfigured)
         }
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -376,11 +383,11 @@ private fun AuthQrLoginPane(
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isSignedIn || !useEmailLogin) {
+            if (showRefreshAction) {
                 Button(
                     onClick = onRefreshOrSignOut,
                     enabled = !uiState.isLoading,
-                    modifier = if (focusMainAction) Modifier.focusRequester(initialFocusRequester) else Modifier,
+                    modifier = if (focusRefreshAction) Modifier.focusRequester(initialFocusRequester) else Modifier,
                     colors = ButtonDefaults.colors(
                         containerColor = AuthSecondaryButtonBackground,
                         focusedContainerColor = Color.White,
@@ -406,7 +413,7 @@ private fun AuthQrLoginPane(
             }
             Button(
                 onClick = onBackOrContinue,
-                modifier = if (!focusEmail && !focusMainAction) {
+                modifier = if (focusContinueAction) {
                     Modifier.focusRequester(initialFocusRequester)
                 } else {
                     Modifier
@@ -516,7 +523,8 @@ private fun AuthEmailLoginForm(
 
 @Composable
 private fun AuthQrCodeBlock(
-    uiState: AccountUiState
+    uiState: AccountUiState,
+    qrLoginConfigured: Boolean
 ) {
     val qrBitmap = remember(uiState.qrLoginBitmap) { uiState.qrLoginBitmap?.asImageBitmap() }
     if (qrBitmap != null) {
@@ -538,7 +546,11 @@ private fun AuthQrCodeBlock(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (uiState.isLoading) stringResource(R.string.auth_qr_generating) else stringResource(R.string.auth_qr_unavailable),
+                text = when {
+                    !qrLoginConfigured -> stringResource(R.string.auth_qr_service_not_configured)
+                    uiState.isLoading -> stringResource(R.string.auth_qr_generating)
+                    else -> stringResource(R.string.auth_qr_unavailable)
+                },
                 color = AuthTextSecondary,
                 textAlign = TextAlign.Center
             )
@@ -555,7 +567,7 @@ private fun AuthQrCodeBlock(
     Spacer(modifier = Modifier.height(12.dp))
     AuthTermsAcknowledgement()
 
-    val statusText = uiState.error ?: uiState.qrLoginStatus
+    val statusText = uiState.error ?: if (qrLoginConfigured) uiState.qrLoginStatus else null
     if (!statusText.isNullOrBlank()) {
         Spacer(modifier = Modifier.height(14.dp))
         if (uiState.error != null) {

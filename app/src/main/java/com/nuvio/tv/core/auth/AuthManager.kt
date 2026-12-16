@@ -559,6 +559,10 @@ class AuthManager @Inject constructor(
     ): Result<DeviceLoginStartResult> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
+        if (!QrLoginConfigurationPolicy.isConfigured(serverConfiguration)) {
+            Log.w(TAG, "$trace startDeviceLoginSession skipped: qr_login_service_not_configured")
+            return Result.failure(QrLoginNotConfiguredException())
+        }
         return try {
             val params = buildJsonObject {
                 put("p_device_nonce", deviceNonce)
@@ -618,6 +622,10 @@ class AuthManager @Inject constructor(
     ): Result<TvLoginStartResult> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
+        if (!QrLoginConfigurationPolicy.isConfigured(serverConfiguration)) {
+            Log.w(TAG, "$trace startTvLoginSession skipped: qr_login_service_not_configured")
+            return Result.failure(QrLoginNotConfiguredException())
+        }
         Log.d(TAG, "$trace startTvLoginSession begin nonce=${deviceNonce.rawForLog()} deviceNamePresent=${!deviceName.isNullOrBlank()} redirect=${redirectBaseUrl.urlForLog()}")
         return try {
             val result = startTvLoginSessionRpc(
@@ -696,6 +704,10 @@ class AuthManager @Inject constructor(
     ): Result<TvLoginPollResult> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
+        if (!QrLoginConfigurationPolicy.isConfigured(serverConfiguration)) {
+            Log.w(TAG, "$trace pollTvLoginSession skipped: qr_login_service_not_configured")
+            return Result.failure(QrLoginNotConfiguredException())
+        }
         return try {
             Log.d(TAG, "$trace pollTvLoginSession begin attempt=${attempt ?: "-"} code=${code.rawForLog()} nonce=${deviceNonce.rawForLog()}")
             val params = buildJsonObject {
@@ -728,6 +740,10 @@ class AuthManager @Inject constructor(
     ): Result<Unit> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
+        if (!QrLoginConfigurationPolicy.isConfigured(serverConfiguration)) {
+            Log.w(TAG, "$trace exchangeTvLoginSession skipped: qr_login_service_not_configured")
+            return Result.failure(QrLoginNotConfiguredException())
+        }
         return try {
             val payload = buildJsonObject {
                 put("code", code)
@@ -865,9 +881,9 @@ class AuthManager @Inject constructor(
         "${serverConfiguration.backendUrl.trimEnd('/')}$endpoint"
 
     private fun supabaseFallbackUrl(endpoint: String): String? {
-        val primary = serverConfiguration.backendUrl.trimEnd('/')
+        val primary = serverConfiguration.backendUrl.trim().trimEnd('/')
         val fallback = serverConfiguration.fallbackBackendUrl.orEmpty().trim().trimEnd('/')
-        if (fallback.isBlank()) return null
+        if (!isValidServerBackendUrl(fallback)) return null
         if (primary.equals(fallback, ignoreCase = true)) return null
         return "$fallback$endpoint"
     }

@@ -2307,6 +2307,7 @@
     <string name="auth_qr_synced_data">Your synced data</string>
     <string name="auth_qr_generating">Generating QR\u2026</string>
     <string name="auth_qr_unavailable">QR unavailable. Refresh to retry.</string>
+    <string name="auth_qr_service_not_configured">QR sign-in is not configured for this server.</string>
     <string name="auth_qr_please_wait">Please wait\u2026</string>
     <string name="auth_qr_continue">Continue</string>
     <string name="auth_qr_back">Back</string>
