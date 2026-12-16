@@ -309,6 +309,20 @@ class BrandingAssetsTest(unittest.TestCase):
         self.assertIn("Inter", font_note)
         self.assertIn("OFL", font_note)
 
+    def test_local_web_pages_use_kestreltv_visible_labels(self):
+        server_dir = ROOT / "app/src/main/java/com/nuvio/tv/core/server"
+        for name in (
+            "AddonWebPage.kt",
+            "RepositoryWebPage.kt",
+            "DebridFormatterWebPage.kt",
+            "CustomPosterWebPage.kt",
+            "StreamBadgeWebPage.kt",
+        ):
+            path = server_dir / name
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn('alt="NuvioTV"', text, path)
+            self.assertNotIn('?: "NuvioTV"', text, path)
+
     def test_readme_documents_kestreltv_license_and_upstream(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn('alt="KestrelTV"', readme)
