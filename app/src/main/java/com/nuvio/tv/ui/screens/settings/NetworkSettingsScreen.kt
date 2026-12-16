@@ -457,6 +457,7 @@ fun AdvancedSettingsContent(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.advanced_section_performance)
             ) {
+                PerformanceProfileSetting()
                 SettingsToggleRow(
                     title = stringResource(R.string.advanced_fast_horizontal_navigation),
                     subtitle = stringResource(R.string.advanced_fast_horizontal_navigation_subtitle),

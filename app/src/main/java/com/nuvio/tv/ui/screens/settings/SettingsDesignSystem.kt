@@ -215,7 +215,8 @@ internal data class SettingsPickerOption<T>(
     val title: String,
     val description: String? = null,
     val trailing: String? = null,
-    val titleFontFamily: FontFamily? = null
+    val titleFontFamily: FontFamily? = null,
+    val testTag: String? = null
 )
 
 @Composable
@@ -951,7 +952,8 @@ internal fun <T> SettingsSingleChoiceDialog(
     onDismiss: () -> Unit,
     subtitle: String? = null,
     width: Dp = 420.dp,
-    maxHeight: Dp = 320.dp
+    maxHeight: Dp = 320.dp,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusedIndex = options.indexOfFirst { it.value == selectedValue }
@@ -969,6 +971,7 @@ internal fun <T> SettingsSingleChoiceDialog(
         width = width,
         suppressFirstKeyUp = false
     ) {
+        headerContent?.invoke(this)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -989,6 +992,7 @@ internal fun <T> SettingsSingleChoiceDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(if (index == focusedIndex) Modifier.focusRequester(focusRequester) else Modifier)
+                            .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier)
                             .semantics {
                                 role = Role.RadioButton
                                 this.selected = isSelected

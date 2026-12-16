@@ -13,7 +13,14 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Qualifier
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class PerformanceProfileIoDispatcher
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -34,5 +41,10 @@ abstract class PerformanceModule {
         @Provides
         @Singleton
         fun providePerformanceDeadlineScheduler(): PerformanceDeadlineScheduler = HandlerPerformanceDeadlineScheduler()
+
+        @Provides
+        @Singleton
+        @PerformanceProfileIoDispatcher
+        fun providePerformanceProfileIoDispatcher(): CoroutineDispatcher = Dispatchers.IO
     }
 }
