@@ -58,7 +58,7 @@ class AndroidPerformanceSignalSource
                 isLowRamDevice = isLowRamDevice,
                 cpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(0),
                 sdkInt = Build.VERSION.SDK_INT,
-                abis = Build.SUPPORTED_ABIS.toList(),
+                abis = Build.SUPPORTED_ABIS.orEmpty().toList(),
                 display = readDisplayFacts(),
             )
         }

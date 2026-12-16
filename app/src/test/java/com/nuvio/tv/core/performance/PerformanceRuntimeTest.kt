@@ -1,5 +1,9 @@
 package com.nuvio.tv.core.performance
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import com.nuvio.tv.data.local.PerformanceProfilePreferences
 import io.mockk.every
 import io.mockk.mockk
@@ -140,6 +144,140 @@ class PerformanceRuntimeTest {
         assertEquals(MemoryPressure.NONE, runtime.effectivePolicy.value.memoryPressure)
         assertEquals(legacy, runtime.effectivePolicy.value.image.maxBytes)
         assertTrue(scheduler.activeJobs().isEmpty())
+    }
+
+    @Test
+    fun `upgraded pending pressure keeps runtime pending through the old deadline`() {
+        runtime.start()
+        clock.now = 1_000L
+        signalSource.emit(MemoryPressure.LOW)
+        assertEquals(4_000L, scheduler.activeJobs().single().dueAtMs)
+
+        clock.now = 3_900L
+        signalSource.emit(MemoryPressure.MODERATE)
+        assertEquals(MemoryPressure.NONE, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(1, scheduler.activeJobs().size)
+        assertEquals(6_900L, scheduler.activeJobs().single().dueAtMs)
+
+        clock.now = 4_000L
+        scheduler.fireDue()
+        assertEquals(MemoryPressure.NONE, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(6_900L, scheduler.activeJobs().single().dueAtMs)
+
+        clock.now = 6_900L
+        scheduler.fireDue()
+        assertEquals(MemoryPressure.MODERATE, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(PerformanceTier.LITE, runtime.effectivePolicy.value.effectiveTier)
+        assertEquals(lite, runtime.effectivePolicy.value.image.maxBytes)
+        assertEquals(lite, applier.applied.last().maxBytes)
+        assertEquals(63_900L, scheduler.activeJobs().single().dueAtMs)
+
+        clock.now = 63_900L
+        scheduler.fireDue()
+        assertEquals(MemoryPressure.NONE, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(legacy, runtime.effectivePolicy.value.image.maxBytes)
+        assertTrue(scheduler.activeJobs().isEmpty())
+    }
+
+    @Test
+    fun `recovery deadline requires confirmation before promoting higher available RAM pressure`() {
+        runtime.start()
+        clock.now = 1_000L
+        signalSource.emit(MemoryPressure.LOW)
+
+        clock.now = 4_000L
+        scheduler.fireDue()
+        assertEquals(MemoryPressure.LOW, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(PerformanceTier.BALANCED, runtime.effectivePolicy.value.effectiveTier)
+        assertEquals(61_000L, scheduler.activeJobs().single().dueAtMs)
+
+        signalSource.snapshot =
+            MemorySnapshot(
+                totalRamBytes = facts.totalRamBytes,
+                availableRamBytes = facts.totalRamBytes * 7L / 100L,
+            )
+        clock.now = 61_000L
+        scheduler.fireDue()
+
+        assertEquals(MemoryPressure.LOW, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(PerformanceTier.BALANCED, runtime.effectivePolicy.value.effectiveTier)
+        assertEquals(1, scheduler.activeJobs().size)
+        assertEquals(64_000L, scheduler.activeJobs().single().dueAtMs)
+
+        clock.now = 64_000L
+        scheduler.fireDue()
+        assertEquals(MemoryPressure.MODERATE, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(PerformanceTier.LITE, runtime.effectivePolicy.value.effectiveTier)
+        assertEquals(lite, runtime.effectivePolicy.value.image.maxBytes)
+        assertEquals(lite, applier.applied.last().maxBytes)
+        assertEquals(121_000L, scheduler.activeJobs().single().dueAtMs)
+
+        signalSource.snapshot =
+            MemorySnapshot(
+                totalRamBytes = facts.totalRamBytes,
+                availableRamBytes = facts.totalRamBytes / 2L,
+            )
+        clock.now = 121_000L
+        scheduler.fireDue()
+        assertEquals(MemoryPressure.NONE, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(legacy, runtime.effectivePolicy.value.image.maxBytes)
+        assertTrue(scheduler.activeJobs().isEmpty())
+    }
+
+    @Test
+    fun `recovery deadline with unavailable memory snapshot recovers without a deadline`() {
+        runtime.start()
+        clock.now = 1_000L
+        signalSource.emit(MemoryPressure.CRITICAL)
+        assertEquals(61_000L, scheduler.activeJobs().single().dueAtMs)
+
+        signalSource.snapshot = MemorySnapshot(totalRamBytes = 0L, availableRamBytes = null)
+        clock.now = 61_000L
+        scheduler.fireDue()
+
+        assertEquals(MemoryPressure.NONE, runtime.effectivePolicy.value.memoryPressure)
+        assertEquals(legacy, runtime.effectivePolicy.value.image.maxBytes)
+        assertTrue(scheduler.activeJobs().isEmpty())
+    }
+
+    @Test
+    fun `UI_HIDDEN from Android signal source leaves runtime stable and schedules no deadline`() {
+        val context = mockk<Context>(relaxed = true)
+        every { context.applicationContext } returns context
+        every { context.applicationInfo } returns mockk<ApplicationInfo>(relaxed = true)
+        val activityManager = mockk<ActivityManager>(relaxed = true)
+        every { context.getSystemService(Context.ACTIVITY_SERVICE) } returns activityManager
+        every { activityManager.getMemoryInfo(any()) } answers {
+            val info = firstArg<ActivityManager.MemoryInfo>()
+            info.totalMem = facts.totalRamBytes
+            info.availMem = facts.totalRamBytes / 2L
+            info.lowMemory = false
+        }
+        every { activityManager.isLowRamDevice } returns false
+        every { activityManager.memoryClass } returns 1024
+        every { activityManager.largeMemoryClass } returns 1024
+        val androidSource = AndroidPerformanceSignalSource(context)
+        val androidRuntime =
+            PerformanceRuntime(
+                preferences = preferences,
+                signalSource = androidSource,
+                imageCacheApplier = applier,
+                clock = clock,
+                scheduler = scheduler,
+            )
+
+        androidRuntime.start()
+        androidSource.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+
+        assertEquals(MemoryPressure.NONE, androidRuntime.effectivePolicy.value.memoryPressure)
+        assertEquals(legacy, androidRuntime.effectivePolicy.value.image.maxBytes)
+        assertTrue(scheduler.activeJobs().isEmpty())
+
+        clock.now = 1_000L
+        androidSource.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(MemoryPressure.NONE, androidRuntime.effectivePolicy.value.memoryPressure)
+        assertEquals(1, scheduler.activeJobs().size)
+        assertEquals(4_000L, scheduler.activeJobs().single().dueAtMs)
     }
 
     @Test

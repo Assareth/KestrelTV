@@ -30,6 +30,11 @@ class PerformanceHysteresisTest {
 
     private fun pressure(value: MemoryPressure) = PerformanceObservation(memoryPressure = value)
 
+    private fun activeLow(engine: PerformanceEngine = this.engine): PerformanceState {
+        val pending = engine.reduce(engine.initial(facts, PerformanceProfile.AUTO), pressure(MemoryPressure.LOW), 1_000L)
+        return engine.onDeadline(pending, PerformanceObservation(), 3_000L)
+    }
+
     @Test
     fun `stable state schedules no deadline and does not poll`() {
         val state = engine.initial(facts, PerformanceProfile.AUTO)
@@ -106,6 +111,106 @@ class PerformanceHysteresisTest {
             )
         val second = engine.reduce(first, pressure(MemoryPressure.LOW), 1_500L)
         assertEquals(3_000L, engine.nextDeadlineMs(second))
+    }
+
+    @Test
+    fun `upgraded pending pressure restarts the confirmation window`() {
+        val low = engine.reduce(engine.initial(facts, PerformanceProfile.AUTO), pressure(MemoryPressure.LOW), 0L)
+        val upgraded = engine.reduce(low, pressure(MemoryPressure.MODERATE), 1_900L)
+
+        assertEquals(MemoryPressure.NONE, upgraded.activePressure)
+        assertEquals(MemoryPressure.MODERATE, upgraded.pendingDownshift)
+        assertEquals(1_900L, upgraded.pendingDownshiftSinceMs)
+        assertEquals(3_900L, engine.nextDeadlineMs(upgraded))
+
+        val oldDeadline = engine.onDeadline(upgraded, PerformanceObservation(), 2_000L)
+        assertEquals(upgraded, oldDeadline)
+        assertEquals(3_900L, engine.nextDeadlineMs(oldDeadline))
+
+        val confirmed = engine.onDeadline(upgraded, PerformanceObservation(), 3_900L)
+        assertEquals(MemoryPressure.MODERATE, confirmed.activePressure)
+        assertNull(confirmed.pendingDownshift)
+    }
+
+    @Test
+    fun `downgraded pending pressure restarts the confirmation window`() {
+        val moderate = engine.reduce(engine.initial(facts, PerformanceProfile.AUTO), pressure(MemoryPressure.MODERATE), 0L)
+        val downgraded = engine.reduce(moderate, pressure(MemoryPressure.LOW), 1_900L)
+
+        assertEquals(MemoryPressure.LOW, downgraded.pendingDownshift)
+        assertEquals(1_900L, downgraded.pendingDownshiftSinceMs)
+        assertEquals(3_900L, engine.nextDeadlineMs(downgraded))
+
+        val oldDeadline = engine.onDeadline(downgraded, PerformanceObservation(), 2_000L)
+        assertEquals(downgraded, oldDeadline)
+
+        val confirmed = engine.onDeadline(downgraded, PerformanceObservation(), 3_900L)
+        assertEquals(MemoryPressure.LOW, confirmed.activePressure)
+    }
+
+    @Test
+    fun `critical pressure during confirmation promotes immediately and clears pending`() {
+        val pending = engine.reduce(engine.initial(facts, PerformanceProfile.AUTO), pressure(MemoryPressure.LOW), 0L)
+        val critical = engine.reduce(pending, pressure(MemoryPressure.CRITICAL), 1_000L)
+
+        assertEquals(MemoryPressure.CRITICAL, critical.activePressure)
+        assertNull(critical.pendingDownshift)
+        assertNull(critical.pendingDownshiftSinceMs)
+        assertEquals(11_000L, engine.nextDeadlineMs(critical))
+    }
+
+    @Test
+    fun `recovery deadline does not promote higher noncritical pressure without confirmation`() {
+        val low = activeLow()
+        assertEquals(MemoryPressure.LOW, low.activePressure)
+        assertEquals(11_000L, engine.nextDeadlineMs(low))
+        val moderateRam = PerformanceObservation(availableRamBytes = facts.totalRamBytes * 7L / 100L)
+
+        val evaluated = engine.onDeadline(low, moderateRam, 11_000L)
+
+        assertEquals(MemoryPressure.LOW, evaluated.activePressure)
+        assertEquals(MemoryPressure.MODERATE, evaluated.pendingDownshift)
+        assertEquals(11_000L, evaluated.pendingDownshiftSinceMs)
+        assertEquals(13_000L, engine.nextDeadlineMs(evaluated))
+        assertEquals(PerformanceTier.BALANCED, evaluated.policy.effectiveTier)
+
+        val early = engine.onDeadline(evaluated, moderateRam, 12_999L)
+        assertEquals(evaluated, early)
+
+        val confirmed = engine.onDeadline(evaluated, moderateRam, 13_000L)
+        assertEquals(MemoryPressure.MODERATE, confirmed.activePressure)
+        assertNull(confirmed.pendingDownshift)
+        assertEquals(PerformanceTier.LITE, confirmed.policy.effectiveTier)
+        assertEquals(21_000L, engine.nextDeadlineMs(confirmed))
+    }
+
+    @Test
+    fun `recovery deadline applies critical pressure immediately`() {
+        val low = activeLow()
+        val critical = engine.onDeadline(low, PerformanceObservation(lowMemory = true), 11_000L)
+
+        assertEquals(MemoryPressure.CRITICAL, critical.activePressure)
+        assertNull(critical.pendingDownshift)
+        assertEquals(PerformanceTier.ULTRA_LITE, critical.policy.effectiveTier)
+        assertEquals(21_000L, engine.nextDeadlineMs(critical))
+    }
+
+    @Test
+    fun `recovery deadline with no pressure clears a stale pending candidate`() {
+        val engine = PerformanceEngine(PerformanceTuning(downshiftConfirmMs = 5_000L, recoveryHoldMs = 2_000L))
+        val pendingLow = engine.reduce(engine.initial(facts, PerformanceProfile.AUTO), pressure(MemoryPressure.LOW), 0L)
+        val low = engine.onDeadline(pendingLow, pressure(MemoryPressure.LOW), 5_000L)
+        assertEquals(MemoryPressure.LOW, low.activePressure)
+        val stalePending = engine.reduce(low, pressure(MemoryPressure.MODERATE), 6_000L)
+        assertEquals(MemoryPressure.MODERATE, stalePending.pendingDownshift)
+        assertEquals(8_000L, engine.nextDeadlineMs(stalePending))
+
+        val cleared = engine.onDeadline(stalePending, PerformanceObservation(), 8_000L)
+
+        assertEquals(MemoryPressure.NONE, cleared.activePressure)
+        assertNull(cleared.pendingDownshift)
+        assertNull(cleared.pendingDownshiftSinceMs)
+        assertNull(engine.nextDeadlineMs(cleared))
     }
 
     @Test

@@ -66,12 +66,10 @@ class PerformanceEngine(
         } else {
             when {
                 pending != null && pendingSince != null -> {
-                    if (observed.ordinal >= pending.ordinal) {
-                        pending = observed
-                    } else {
-                        pending = observed
+                    if (observed != pending) {
                         pendingSince = nowMs
                     }
+                    pending = observed
                 }
 
                 observed.ordinal > active.ordinal -> {
@@ -129,12 +127,30 @@ class PerformanceEngine(
             val recoveryAt = lastAt + tuning.recoveryHoldMs
             if (nowMs >= recoveryAt) {
                 val observedNow = effectivePressure(observation, state.deviceFacts)
-                if (observedNow == MemoryPressure.NONE) {
-                    active = MemoryPressure.NONE
-                    lastAt = null
-                } else {
-                    active = observedNow
-                    lastAt = nowMs
+                when {
+                    observedNow == MemoryPressure.NONE -> {
+                        active = MemoryPressure.NONE
+                        pending = null
+                        pendingSince = null
+                        lastAt = null
+                    }
+                    observedNow == MemoryPressure.CRITICAL -> {
+                        active = MemoryPressure.CRITICAL
+                        pending = null
+                        pendingSince = null
+                        lastAt = nowMs
+                    }
+                    observedNow.ordinal > active.ordinal -> {
+                        pending = observedNow
+                        pendingSince = nowMs
+                        lastAt = nowMs
+                    }
+                    else -> {
+                        active = observedNow
+                        pending = null
+                        pendingSince = null
+                        lastAt = nowMs
+                    }
                 }
                 changed = true
             }
