@@ -95,7 +95,12 @@ class PerformanceEngine(
         requestedProfile: PerformanceProfile,
         nowMs: Long,
     ): PerformanceState {
-        val next = state.copy(requestedProfile = requestedProfile)
+        val next =
+            state.copy(
+                requestedProfile = requestedProfile,
+                pendingDownshift = null,
+                pendingDownshiftSinceMs = null,
+            )
         return if (next == state) state else rebuild(next)
     }
 
