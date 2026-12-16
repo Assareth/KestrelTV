@@ -46,6 +46,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -99,6 +101,8 @@ import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioComponents
 import com.nuvio.tv.ui.theme.NuvioRadii
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 
 internal val SettingsContainerRadius = NuvioComponents.tokens.settings.containerRadius
 internal val SettingsPillRadius = NuvioRadii.tokens.full
@@ -961,7 +965,13 @@ internal fun <T> SettingsSingleChoiceDialog(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = focusedIndex)
 
     LaunchedEffect(focusedIndex) {
-        focusRequester.requestFocusAfterFrames()
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.any { item -> item.index == focusedIndex }
+        }
+            .filter { it }
+            .first()
+        withFrameNanos { }
+        focusRequester.requestFocus()
     }
 
     NuvioDialog(
