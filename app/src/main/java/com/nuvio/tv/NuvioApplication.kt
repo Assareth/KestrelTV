@@ -1,6 +1,5 @@
 package com.nuvio.tv
 
-import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Build
@@ -27,6 +26,8 @@ import com.nuvio.tv.core.sync.androidtv.AndroidTvChannelSyncService
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.network.NoDelaySocketFactory
 import com.nuvio.tv.core.network.imageNetworkFetcherFactory
+import com.nuvio.tv.core.performance.CoilImageMemoryCacheApplier
+import com.nuvio.tv.core.performance.PerformanceRuntime
 import com.nuvio.tv.data.local.ImagePerformancePreferences
 import com.nuvio.tv.data.local.SentrySettingsDataStore
 import com.nuvio.tv.data.mediaserver.ServerUserStateProjection
@@ -48,6 +49,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var androidTvChannelSyncService: AndroidTvChannelSyncService
     @Inject lateinit var sentrySettingsDataStore: SentrySettingsDataStore
     @Inject lateinit var imagePerformancePreferences: ImagePerformancePreferences
+    @Inject lateinit var performanceRuntime: PerformanceRuntime
+    @Inject lateinit var imageMemoryCacheApplier: CoilImageMemoryCacheApplier
     @Inject lateinit var simklAnimeIdPreferenceHolder: SimklAnimeIdPreferenceHolder
     @Inject lateinit var serverUserStateProjection: ServerUserStateProjection
 
@@ -86,6 +89,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
         MemoryBudget.init(this)
         super.onCreate()
+        performanceRuntime.start()
         SentryInitializer.start(this, sentrySettingsDataStore)
         PluginRuntimeHooks.onApplicationCreate(this)
         androidTvChannelSyncService.start()
@@ -149,31 +153,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 )
             }
             .memoryCache {
-                val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val memoryInfo = ActivityManager.MemoryInfo()
-                activityManager.getMemoryInfo(memoryInfo)
-                val totalRamMb = memoryInfo.totalMem / (1024 * 1024)
-                // Low-RAM devices (≤2GB): use 0.15 — larger cache reduces GC pressure
-                // from rapid bitmap eviction during scrolling.
-                // Mid-range devices (≤3GB): use 0.20 for decent image caching.
-                // Normal devices (>3GB): use 0.25 for snappy image loading.
-                // - allowHardware(false) keeps bitmaps on heap instead of GPU memory
-                val cachePercent = when {
-                    totalRamMb <= 2048 -> 0.15
-                    totalRamMb <= 3072 -> 0.20
-                    else -> 0.25
-                }
-                // maxSizePercent takes the share of largeMemoryClass under largeHeap (512 MB on
-                // 1 GB TVs, ~77 MB of bitmaps), so when MemoryBudget sizes from a smaller heap on
-                // such a TV the cache takes its share from that heap too.
-                val budgetHeapBytes = MemoryBudget.heapMb * 1024L * 1024L
-                val builder = MemoryCache.Builder()
-                if (budgetHeapBytes < Runtime.getRuntime().maxMemory()) {
-                    builder.maxSizeBytes((budgetHeapBytes * cachePercent).toLong())
-                } else {
-                    builder.maxSizePercent(context, cachePercent)
-                }
-                builder.build()
+                val memoryCache =
+                    MemoryCache.Builder()
+                        .maxSizeBytes(performanceRuntime.effectivePolicy.value.image.maxBytes)
+                        .build()
+                imageMemoryCacheApplier.attach(memoryCache)
+                memoryCache
             }
             .diskCache {
                 DiskCache.Builder()
