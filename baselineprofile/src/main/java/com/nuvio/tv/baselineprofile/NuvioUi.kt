@@ -59,10 +59,10 @@ internal object Labels {
 }
 
 /** Application id of the release build of the app, the app under test of the profile collection. */
-internal const val DEFAULT_TARGET_PACKAGE = "com.nuvio.tv"
+internal const val DEFAULT_TARGET_PACKAGE = "app.kestrel.tv"
 
 /** Application id of the benchmark build of the app, it carries the `.debug` suffix. */
-internal const val BENCHMARK_TARGET_PACKAGE = "com.nuvio.tv.debug"
+internal const val BENCHMARK_TARGET_PACKAGE = "app.kestrel.tv.debug"
 
 /** Application id of this test module, never a valid app-under-test package. */
 internal const val TEST_MODULE_PACKAGE = "com.nuvio.tv.baselineprofile"
@@ -118,10 +118,10 @@ internal fun resolveTargetPackage(device: UiDevice, expected: String): String {
 
     val pluginTarget = instrumentationArg(TARGET_PACKAGE_ARGUMENT)
     val installedPackages = runCatching {
-        device.executeShellCommand("pm list packages com.nuvio")
+        device.executeShellCommand("pm list packages app.kestrel")
             .lineSequence()
             .map { it.trim().removePrefix("package:") }
-            .filter { it.startsWith("com.nuvio") && it != TEST_MODULE_PACKAGE }
+            .filter { it.startsWith("app.kestrel") && it != TEST_MODULE_PACKAGE }
             .sorted()
             .toList()
     }.getOrDefault(emptyList())
