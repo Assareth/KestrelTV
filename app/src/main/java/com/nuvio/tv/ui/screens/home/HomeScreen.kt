@@ -12,6 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +46,9 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.LocalContentFocusRequester
+import com.nuvio.tv.LocalOpenSidebar
+import com.nuvio.tv.LocalSidebarExpanded
 import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.localizedMembershipTitle
@@ -64,6 +68,7 @@ import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
 import com.nuvio.tv.core.tracking.supportsMembershipFor
 import com.nuvio.tv.data.local.StartupAuthNotice
 import com.nuvio.tv.ui.components.posteroptions.TrackingRemovalConfirmationDialog
+import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -271,16 +276,10 @@ fun HomeScreen(
                 if (!homeStableGateReleased) {
                     Unit
                 } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_no_addons),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = NuvioTheme.colors.TextSecondary
-                        )
-                    }
+                    HomeEmptyMessage(
+                        message = stringResource(R.string.home_no_addons),
+                        focusEnabled = !uiState.isLoading
+                    )
                 }
             }
 
@@ -288,23 +287,18 @@ fun HomeScreen(
                 if (!homeStableGateReleased) {
                     Unit
                 } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_no_catalog_addons),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = NuvioTheme.colors.TextSecondary
-                        )
-                    }
+                    HomeEmptyMessage(
+                        message = stringResource(R.string.home_no_catalog_addons),
+                        focusEnabled = !uiState.isLoading
+                    )
                 }
             }
 
             uiState.error != null && uiState.catalogRows.isEmpty() -> {
-                ErrorState(
+                HomeEmptyErrorState(
                     message = uiState.error ?: stringResource(R.string.error_generic),
-                    onRetry = { viewModel.onEvent(HomeEvent.OnRetry) }
+                    onRetry = { viewModel.onEvent(HomeEvent.OnRetry) },
+                    focusEnabled = !uiState.isLoading
                 )
             }
 
@@ -314,16 +308,10 @@ fun HomeScreen(
                 if (!homeStableGateReleased) {
                     Unit
                 } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.web_no_catalogs),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = NuvioTheme.colors.TextSecondary
-                        )
-                    }
+                    HomeEmptyMessage(
+                        message = stringResource(R.string.web_no_catalogs),
+                        focusEnabled = !uiState.isLoading
+                    )
                 }
             }
 
@@ -518,6 +506,74 @@ fun HomeScreen(
             onDismiss = viewModel::cancelPosterListPickerRemoval
         )
     }
+}
+
+@Composable
+private fun HomeEmptyFocusEffect(
+    contentFocusRequester: FocusRequester,
+    focusEnabled: Boolean,
+    sidebarExpanded: Boolean
+) {
+    LaunchedEffect(contentFocusRequester, focusEnabled, sidebarExpanded) {
+        if (focusEnabled && !sidebarExpanded) {
+            contentFocusRequester.requestFocusAfterFrames()
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun HomeEmptyMessage(
+    message: String,
+    focusEnabled: Boolean = true
+) {
+    val contentFocusRequester = LocalContentFocusRequester.current
+    val sidebarExpanded = LocalSidebarExpanded.current
+    val openSidebar = LocalOpenSidebar.current
+    HomeEmptyFocusEffect(contentFocusRequester, focusEnabled, sidebarExpanded)
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(
+            NuvioTheme.spacing.lg,
+            Alignment.CenterVertically
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = NuvioTheme.colors.TextSecondary
+        )
+        Button(
+            onClick = openSidebar,
+            modifier = Modifier.focusRequester(contentFocusRequester),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                focusedContentColor = NuvioTheme.colors.Primary
+            ),
+            shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+        ) {
+            Text(stringResource(R.string.cd_expand_sidebar))
+        }
+    }
+}
+
+@Composable
+internal fun HomeEmptyErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    focusEnabled: Boolean = true
+) {
+    val contentFocusRequester = LocalContentFocusRequester.current
+    val sidebarExpanded = LocalSidebarExpanded.current
+    HomeEmptyFocusEffect(contentFocusRequester, focusEnabled, sidebarExpanded)
+    ErrorState(
+        message = message,
+        onRetry = onRetry,
+        retryModifier = Modifier.focusRequester(contentFocusRequester)
+    )
 }
 
 @Composable

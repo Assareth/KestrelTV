@@ -220,6 +220,7 @@ import kotlinx.coroutines.launch
 
 val LocalSidebarExpanded = compositionLocalOf { false }
 val LocalContentFocusRequester = compositionLocalOf { FocusRequester.Default }
+val LocalOpenSidebar = compositionLocalOf<() -> Unit> { {} }
 
 data class SplashBackground(
     val profileColorHex: String? = null,
@@ -1462,6 +1463,14 @@ private fun LegacySidebarScaffold(
     // Bumped on every key event the drawer sees so the auto-collapse timer
     // resets while the user navigates between drawer items.
     var legacyDrawerInteractionVersion by remember { mutableStateOf(0) }
+    val openSidebarAction: () -> Unit = remember(showSidebar, drawerState) {
+        {
+            if (showSidebar && drawerState.currentValue == DrawerValue.Closed) {
+                pendingSidebarFocusRequest = true
+                drawerState.setValue(DrawerValue.Open)
+            }
+        }
+    }
 
 
     BackHandler(enabled = currentRoute in rootRoutes && drawerState.currentValue == DrawerValue.Closed) {
@@ -1703,7 +1712,8 @@ private fun LegacySidebarScaffold(
         ) {
             CompositionLocalProvider(
                 LocalSidebarExpanded provides (drawerState.currentValue == DrawerValue.Open),
-                LocalContentFocusRequester provides contentFocusRequester
+                LocalContentFocusRequester provides contentFocusRequester,
+                LocalOpenSidebar provides openSidebarAction
             ) {
                 NuvioNavHost(
                     navController = navController,
@@ -1862,6 +1872,15 @@ private fun ModernSidebarScaffold(
     var isFloatingPillIconOnly by remember { mutableStateOf(false) }
     var pillExpandRequestCount by remember { mutableIntStateOf(0) }
     val keepFloatingPillExpanded = false
+    val openSidebarAction: () -> Unit = remember(showSidebar) {
+        {
+            if (showSidebar && !isSidebarExpanded) {
+                isSidebarExpanded = true
+                sidebarCollapsePending = false
+                pendingSidebarFocusRequest = true
+            }
+        }
+    }
     val keepSidebarFocusDuringCollapse =
         isSidebarExpanded || sidebarCollapsePending || pendingContentFocusTransfer
     val hasSidebarProfileItem = showProfileSelector && activeProfileName.isNotEmpty()
@@ -2105,7 +2124,8 @@ private fun ModernSidebarScaffold(
         ) {
             CompositionLocalProvider(
                 LocalSidebarExpanded provides isSidebarExpanded,
-                LocalContentFocusRequester provides contentFocusRequester
+                LocalContentFocusRequester provides contentFocusRequester,
+                LocalOpenSidebar provides openSidebarAction
             ) {
                 NuvioNavHost(
                     navController = navController,

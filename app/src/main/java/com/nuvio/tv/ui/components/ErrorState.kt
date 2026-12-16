@@ -32,7 +32,8 @@ import com.nuvio.tv.R
 fun ErrorState(
     message: String,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    retryModifier: Modifier = Modifier
 ) {
     val displayMessage = buildErrorStatePresentation(
         message = message,
@@ -53,6 +54,7 @@ fun ErrorState(
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
         Button(
             onClick = onRetry,
+            modifier = retryModifier,
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
                 contentColor = NuvioTheme.colors.TextPrimary,
