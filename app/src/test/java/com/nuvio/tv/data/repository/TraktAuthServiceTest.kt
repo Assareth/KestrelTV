@@ -31,7 +31,12 @@ class TraktAuthServiceTest {
             context = mockk<Context>(relaxed = true),
             traktApi = traktApi,
             traktAuthDataStore = traktAuthDataStore,
-            authSessionNoticeDataStore = authSessionNoticeDataStore
+            authSessionNoticeDataStore = authSessionNoticeDataStore,
+            credentials = TraktCredentials(
+                clientId = "test-client-id",
+                clientSecret = "test-client-secret",
+                redirectUri = "urn:ietf:wg:oauth:2.0:oob"
+            )
         )
 
         assertFalse(service.refreshTokenIfNeeded(force = true))
@@ -40,6 +45,23 @@ class TraktAuthServiceTest {
         coVerify(exactly = 1) { traktApi.refreshToken(any()) }
         coVerify(exactly = 1) { authSessionNoticeDataStore.markTraktReconnectRequired() }
         coVerify(exactly = 1) { traktAuthDataStore.clearAuth() }
+    }
+
+    @Test
+    fun `missing credentials returns false without calling refresh`() = runTest {
+        val traktApi = mockk<TraktApi>()
+        val traktAuthDataStore = mockk<TraktAuthDataStore>()
+        val authSessionNoticeDataStore = mockk<AuthSessionNoticeDataStore>()
+        val service = TraktAuthService(
+            context = mockk<Context>(relaxed = true),
+            traktApi = traktApi,
+            traktAuthDataStore = traktAuthDataStore,
+            authSessionNoticeDataStore = authSessionNoticeDataStore,
+            credentials = TraktCredentials("", "", "urn:ietf:wg:oauth:2.0:oob")
+        )
+
+        assertFalse(service.refreshTokenIfNeeded(force = true))
+        coVerify(exactly = 0) { traktApi.refreshToken(any()) }
     }
 
     private fun authenticatedState(): TraktAuthState {

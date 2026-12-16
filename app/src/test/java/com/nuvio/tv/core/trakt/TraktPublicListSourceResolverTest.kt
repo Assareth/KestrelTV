@@ -19,6 +19,7 @@ import com.nuvio.tv.data.remote.dto.trakt.TraktSearchResultDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktShowDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktUserDto
 import com.nuvio.tv.data.repository.TraktAuthService
+import com.nuvio.tv.data.repository.TraktCredentials
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import com.nuvio.tv.domain.model.TraktCollectionSource
 import io.mockk.coEvery
@@ -307,7 +308,12 @@ class TraktPublicListSourceResolverTest {
             context = context,
             traktApi = api,
             traktAuthDataStore = authStore,
-            authSessionNoticeDataStore = mockk<AuthSessionNoticeDataStore>(relaxed = true)
+            authSessionNoticeDataStore = mockk<AuthSessionNoticeDataStore>(relaxed = true),
+            credentials = TraktCredentials(
+                clientId = "test-client-id",
+                clientSecret = "test-client-secret",
+                redirectUri = "urn:ietf:wg:oauth:2.0:oob"
+            )
         )
         return TraktPublicListSourceResolver(
             appContext = context,
