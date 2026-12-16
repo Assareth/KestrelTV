@@ -138,6 +138,37 @@ class BrandingAssetsTest(unittest.TestCase):
                 self.assertNotIn("Nuvio", subtitle.group(1), path)
                 self.assertNotIn("நுவியோ", subtitle.group(1), path)
 
+    def test_onboarding_visible_strings_use_kestreltv(self):
+        expected_defaults = {
+            "experience_mode_choose_title": "Choose your KestrelTV experience",
+            "layout_selection_welcome": "Welcome to KestrelTV",
+            "appearance_launcher_artwork_subtitle": (
+                "Choose how KestrelTV appears on your TV home screen"
+            ),
+        }
+        strings_dir = ROOT / "app/src/main/res"
+        default = (strings_dir / "values/strings.xml").read_text(encoding="utf-8")
+        for key, expected in expected_defaults.items():
+            match = re.search(rf'<string name="{key}">([^<]*)</string>', default)
+            if match is None:
+                self.fail(key)
+            self.assertEqual(expected, match.group(1), key)
+        seen = set()
+        for path in sorted(strings_dir.glob("values*/strings.xml")):
+            text = path.read_text(encoding="utf-8")
+            for key in expected_defaults:
+                match = re.search(rf'<string name="{key}">([^<]*)</string>', text)
+                if match is None:
+                    continue
+                seen.add(key)
+                value = match.group(1)
+                with self.subTest(path=path, key=key):
+                    self.assertIn("KestrelTV", value)
+                    self.assertNotIn("Nuvio", value)
+                    self.assertNotIn("நுவியோ", value)
+                    self.assertNotIn("நூவியோ", value)
+        self.assertEqual(set(expected_defaults), seen)
+
     def test_all_source_sets_app_name_is_exactly_kestreltv(self):
         app_name_files = []
         for path in sorted((ROOT / "app/src").glob("*/res/values*/strings*.xml")):

@@ -372,7 +372,7 @@
     <string name="appearance_settings_style">סגנון הגדרות</string>
     <string name="appearance_settings_style_subtitle">בחירת האופן שבו יוצגו מסכי ההגדרות</string>
     <string name="appearance_launcher_artwork">עיצוב מסך הבית</string>
-    <string name="appearance_launcher_artwork_subtitle">בחירת האופן שבו Nuvio מופיע במסך הבית של הטלוויזיה</string>
+    <string name="appearance_launcher_artwork_subtitle">בחירת האופן שבו KestrelTV מופיע במסך הבית של הטלוויזיה</string>
     <string name="ambient_mode_title">מצב אווירה</string>
     <string name="ambient_mode_subtitle">הצגת תמונות מהקטלוגים שלך כשהטלוויזיה במצב סרק</string>
     <string name="ambient_mode_enabled_subtitle">מילוי המסך בתמונות רקע לאחר פרק זמן שלא היה קלט מהשלט</string>
@@ -515,7 +515,7 @@
     <string name="settings_advanced_subtitle">הפעלת אבחון מהירות רשת</string>
     <string name="experience_mode_essential">בסיסי</string>
     <string name="experience_mode_advanced">מתקדם</string>
-    <string name="experience_mode_choose_title">בחירת חוויית ה-Nuvio</string>
+    <string name="experience_mode_choose_title">בחירת חוויית ה-KestrelTV</string>
     <string name="experience_mode_choose_subtitle">אפשר להתחיל בפשטות או לפתוח את כל האפשרויות להגדרה. ניתן להחליף בכל עת.</string>
     <string name="experience_mode_essential_card_subtitle">הגדרה ממוקדת, תוספים, הפעלה בסיסית, Trakt והגדרות חשבון.</string>
     <string name="experience_mode_advanced_card_subtitle">הגדרות מלאות, בחירת תצוגה, סדר קטלוגים, אוספים, פלאגינים ואבחון.</string>
@@ -2394,7 +2394,7 @@
     <string name="catalog_see_all_empty_title">אין פריטים זמינים</string>
     <string name="catalog_see_all_empty_subtitle">אפשר לנסות קטלוג אחר או לחזור מאוחר יותר</string>
 
-    <string name="layout_selection_welcome">ברוכים הבאים ל-Nuvio</string>
+    <string name="layout_selection_welcome">ברוכים הבאים ל-KestrelTV</string>
     <string name="layout_selection_subtitle">בחירת פריסת מסך הבית</string>
     <string name="layout_selection_continue">המשך</string>
 

@@ -343,7 +343,7 @@
 <string name="appearance_settings_style">Stile impostazioni</string>
 <string name="appearance_settings_style_subtitle">Scegli come vengono mostrate le schermate delle impostazioni</string>
 <string name="appearance_launcher_artwork">Grafica launcher</string>
-<string name="appearance_launcher_artwork_subtitle">Scegli come appare Nuvio nella home della tua TV</string>
+<string name="appearance_launcher_artwork_subtitle">Scegli come appare KestrelTV nella home della tua TV</string>
 <string name="appearance_app_icon_and_banner">Icona e banner dell\'app</string>
 <string name="appearance_app_icon_and_banner_subtitle">Cambia icona e banner dell\'app</string>
 <string name="appearance_app_icon_picker_title">Scegli icona e banner dell\'app</string>
@@ -463,7 +463,7 @@
 <string name="settings_advanced_subtitle">Esegui diagnostica velocità di rete</string>
 <string name="experience_mode_essential">Essenziale</string>
 <string name="experience_mode_advanced">Avanzata</string>
-<string name="experience_mode_choose_title">Scegli la tua esperienza Nuvio</string>
+<string name="experience_mode_choose_title">Scegli la tua esperienza KestrelTV</string>
 <string name="experience_mode_choose_subtitle">Inizia in modo semplice o sblocca ogni personalizzazione. Puoi cambiare idea in qualsiasi momento.</string>
 <string name="experience_mode_essential_card_subtitle">Configurazione rapida, add-on, basi della riproduzione, Trakt e impostazioni account.</string>
 <string name="experience_mode_advanced_card_subtitle">Impostazioni complete, controlli layout, ordine catalogo, collezioni, plug-in e diagnostica.</string>
@@ -2155,7 +2155,7 @@
 <string name="catalog_see_all_empty_title">Nessun elemento disponibile</string>
 <string name="catalog_see_all_empty_subtitle">Prova un catalogo diverso o ricontrolla più tardi</string>
 
-<string name="layout_selection_welcome">Benvenuto su Nuvio</string>
+<string name="layout_selection_welcome">Benvenuto su KestrelTV</string>
 <string name="layout_selection_subtitle">Scegli il layout della tua schermata home</string>
 <string name="layout_selection_continue">Continua</string>
 

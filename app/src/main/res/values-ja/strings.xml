@@ -369,7 +369,7 @@
     <string name="appearance_settings_style">設定スタイル</string>
     <string name="appearance_settings_style_subtitle">設定画面の表示方法を選択</string>
     <string name="appearance_launcher_artwork">ランチャーアートワーク</string>
-    <string name="appearance_launcher_artwork_subtitle">TVのホーム画面にNuvioを表示する方法を選択</string>
+    <string name="appearance_launcher_artwork_subtitle">TVのホーム画面にKestrelTVを表示する方法を選択</string>
     <string name="ambient_mode_title">アンビエントモード</string>
     <string name="ambient_mode_subtitle">TVがアイドル状態のときにカタログのアートワークを表示</string>
     <string name="ambient_mode_enabled_subtitle">リモコン入力がない状態が続くとバックドロップで画面を埋める</string>
@@ -511,7 +511,7 @@
     <string name="settings_advanced_subtitle">パフォーマンス、ナビゲーション、キャッシュ、診断</string>
     <string name="experience_mode_essential">基本</string>
     <string name="experience_mode_advanced">詳細</string>
-    <string name="experience_mode_choose_title">Nuvioのエクスペリエンスを選択</string>
+    <string name="experience_mode_choose_title">KestrelTVのエクスペリエンスを選択</string>
     <string name="experience_mode_choose_subtitle">シンプルに始めるか、すべてのカスタマイズを解除。いつでも切り替え可能です。</string>
     <string name="experience_mode_essential_card_subtitle">基本設定、アドオン、再生の基本、Trakt、アカウント設定に焦点。</string>
     <string name="experience_mode_advanced_card_subtitle">すべての設定、レイアウト制御、カタログ順序、コレクション、プラグイン、診断。</string>
@@ -2397,7 +2397,7 @@
     <string name="catalog_see_all_empty_title">利用可能なアイテムがありません</string>
     <string name="catalog_see_all_empty_subtitle">別のカタログを試すか、後でもう一度ご確認ください</string>
 
-    <string name="layout_selection_welcome">Nuvioへようこそ</string>
+    <string name="layout_selection_welcome">KestrelTVへようこそ</string>
     <string name="layout_selection_subtitle">ホーム画面のレイアウトを選択</string>
     <string name="layout_selection_continue">続ける</string>
 
