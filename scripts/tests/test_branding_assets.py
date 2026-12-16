@@ -108,8 +108,8 @@ def color_bbox(path: Path, predicate) -> tuple[float, float, float, float]:
     width, height, pixels = decode_png_rgba(path)
     xs = []
     ys = []
-    for index, (red, green, blue, _alpha) in enumerate(pixels):
-        if predicate(red, green, blue):
+    for index, (red, green, blue, alpha) in enumerate(pixels):
+        if alpha > 128 and predicate(red, green, blue):
             xs.append(index % width)
             ys.append(index // width)
     if not xs:
