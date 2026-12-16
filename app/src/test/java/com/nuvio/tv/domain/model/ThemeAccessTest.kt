@@ -12,7 +12,7 @@ class ThemeAccessTest {
 
         assertEquals(AppTheme.CUSTOM, themes.first())
         assertEquals(AppTheme.CUSTOM, resolveAppTheme(AppTheme.CUSTOM, CosmeticEntitlements.None))
-        assertEquals(AppTheme.WHITE, resolveAppTheme(null, CosmeticEntitlements.None))
+        assertEquals(AppTheme.CRIMSON, resolveAppTheme(null, CosmeticEntitlements.None))
         assertEquals(themes.size, themes.distinct().size)
     }
 
@@ -38,7 +38,14 @@ class ThemeAccessTest {
         assertFalse(AppTheme.ROSE_GOLD in availableThemes)
         assertFalse(AppTheme.ARCTIC_BLUE in availableThemes)
         assertFalse(AppTheme.GRAPHITE in availableThemes)
-        assertEquals(AppTheme.WHITE, resolveAppTheme(AppTheme.GOLD, CosmeticEntitlements.None))
+        assertEquals(AppTheme.CRIMSON, resolveAppTheme(AppTheme.GOLD, CosmeticEntitlements.None))
+    }
+
+    @Test
+    fun savedStandardThemeSelectionIsPreserved() {
+        assertEquals(AppTheme.WHITE, resolveAppTheme(AppTheme.WHITE, CosmeticEntitlements.None))
+        assertEquals(AppTheme.OCEAN, resolveAppTheme(AppTheme.OCEAN, CosmeticEntitlements.None))
+        assertEquals(AppTheme.CUSTOM, resolveAppTheme(AppTheme.CUSTOM, CosmeticEntitlements.None))
     }
 
     @Test
