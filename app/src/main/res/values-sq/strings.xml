@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio</string>
+    <string name="app_name">KestrelTV</string>
     <string name="tv_channel_continue_watching">Vazhdo shikimin</string>
     <string name="type_movie">Film</string>
     <string name="type_movies">Filma</string>
@@ -355,7 +355,7 @@
     <string name="about_licenses_attributions">Licencat dhe atributet</string>
     <string name="about_licenses_attributions_subtitle">Burimet e të dhënave, falënderimet dhe licencat Android</string>
     <string name="licenses_attributions_title">Licencat dhe atributet</string>
-    <string name="licenses_attributions_subtitle">Ofruesit e të dhënave, kreditet e shërbimeve dhe licencat e riprodhimit Android të përdorura nga Nuvio TV.</string>
+    <string name="licenses_attributions_subtitle">Ofruesit e të dhënave, kreditet e shërbimeve dhe licencat e riprodhimit Android të përdorura nga KestrelTV.</string>
     <string name="licenses_attributions_section_app">LICENCA E APLIKACIONIT</string>
     <string name="licenses_attributions_section_data">TË DHËNAT DHE SHËRBIMET</string>
     <string name="licenses_attributions_section_playback">LICENCAT E RIPRODHIMIT ANDROID</string>
@@ -2139,7 +2139,7 @@
     <string name="cd_preview">Pamje paraprake</string>
     <string name="cd_test">Testo</string>
     <string name="cd_unlink">Shkëput</string>
-    <string name="cd_nuvio_logo">NuvioTV</string>
+    <string name="cd_nuvio_logo">KestrelTV</string>
     <string name="cd_trakt_logo">Logoja e Trakt</string>
     <string name="cd_trakt_qr">QR-ja e aktivizimit Trakt</string>
     <string name="cd_imdb">IMDb</string>

@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Nuvio</string>
+    <string name="app_name">KestrelTV</string>
     <string name="tv_channel_continue_watching">দেখা চালিয়ে যান</string>
     <string name="type_movie">মুভি</string>
     <string name="type_movies">সিনেমা</string>
@@ -393,7 +393,7 @@
     <string name="about_licenses_attributions">লাইসেন্স এবং অ্যাট্রিবিউশন</string>
     <string name="about_licenses_attributions_subtitle">ডেটা সোর্স, স্বীকৃতি, এবং প্ল্যাটফর্ম লাইসেন্স</string>
     <string name="licenses_attributions_title">লাইসেন্স এবং অ্যাট্রিবিউশন</string>
-    <string name="licenses_attributions_subtitle">Nuvio TV-র ব্যবহৃত ডেটা প্রোভাইডার, সার্ভিস ক্রেডিট এবং Android প্লেব্যাক লাইসেন্স।</string>
+    <string name="licenses_attributions_subtitle">KestrelTV-র ব্যবহৃত ডেটা প্রোভাইডার, সার্ভিস ক্রেডিট এবং Android প্লেব্যাক লাইসেন্স।</string>
     <string name="licenses_attributions_section_app">অ্যাপ লাইসেন্স</string>
     <string name="licenses_attributions_section_data">ডেটা এবং পরিষেবা</string>
     <string name="licenses_attributions_section_playback">ANDROID PLAYBACK LICENSES</string>
@@ -2361,7 +2361,7 @@
     <string name="cd_preview">পূর্বরূপ</string>
     <string name="cd_test">টেস্ট</string>
     <string name="cd_unlink">আনলিংক করুন</string>
-    <string name="cd_nuvio_logo">NuvioTV</string>
+    <string name="cd_nuvio_logo">KestrelTV</string>
     <string name="cd_trakt_logo">Trakt লোগো</string>
     <string name="cd_trakt_qr">Trakt অ্যাক্টিভেশন QR</string>
     <string name="cd_imdb">IMDb</string>

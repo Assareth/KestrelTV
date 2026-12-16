@@ -28,11 +28,15 @@ data class ThemeColorPalette(
 
 object ThemeColors {
     val Crimson = ThemeColorPalette(
-        secondary = NuvioPrimitives.red500,
-        secondaryVariant = NuvioPrimitives.red600,
-        focusRing = NuvioPrimitives.red300,
-        focusBackground = Color(0xFF3D1A1A),
-        backgroundCard = Color(0xFF241A1A)
+        secondary = Color(0xFFFF5A5F),
+        secondaryVariant = Color(0xFFE0484D),
+        onSecondary = Color(0xFF0B0C0E),
+        onSecondaryVariant = Color(0xFF0B0C0E),
+        focusRing = Color(0xFFFFB4B8),
+        focusBackground = Color(0xFF2A1114),
+        background = Color(0xFF0B0C0E),
+        backgroundElevated = Color(0xFF16161A),
+        backgroundCard = Color(0xFF1F1F24)
     )
 
     val Ocean = ThemeColorPalette(
