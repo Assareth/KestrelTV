@@ -138,6 +138,24 @@ class BrandingAssetsTest(unittest.TestCase):
                 self.assertNotIn("Nuvio", subtitle.group(1), path)
                 self.assertNotIn("நுவியோ", subtitle.group(1), path)
 
+    def test_all_source_sets_app_name_is_exactly_kestreltv(self):
+        app_name_files = []
+        for path in sorted((ROOT / "app/src").glob("*/res/values*/strings*.xml")):
+            text = path.read_text(encoding="utf-8")
+            for match in re.finditer(r'<string name="app_name">([^<]*)</string>', text):
+                app_name_files.append(path)
+                self.assertEqual("KestrelTV", match.group(1), path)
+        self.assertIn(ROOT / "app/src/main/res/values/strings.xml", app_name_files)
+        debug_strings = ROOT / "app/src/debug/res/values/strings.xml"
+        if debug_strings.exists():
+            self.assertIn(
+                '<string name="app_name">KestrelTV</string>',
+                debug_strings.read_text(encoding="utf-8"),
+            )
+        for manifest in sorted((ROOT / "app/src").glob("*/AndroidManifest.xml")):
+            for label in re.findall(r'android:label="([^"]*)"', manifest.read_text(encoding="utf-8")):
+                self.assertEqual("@string/app_name", label, manifest)
+
     def test_attribution_strings_splash_and_palette(self):
         strings = (ROOT / "app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
         colors = (ROOT / "app/src/main/res/values/colors.xml").read_text(encoding="utf-8")
