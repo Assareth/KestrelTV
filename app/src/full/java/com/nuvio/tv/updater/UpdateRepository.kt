@@ -1,6 +1,5 @@
 package com.nuvio.tv.updater
 
-import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.GitHubReleaseApi
 import com.nuvio.tv.updater.model.AppUpdate
 import javax.inject.Inject
@@ -9,15 +8,22 @@ import javax.inject.Singleton
 internal class NoEligibleUpdateException(channel: UpdateChannel) :
     IllegalStateException("No compatible APK release found for ${channel.storedValue} channel")
 
+internal class NoAuthorizedUpdateChannelException :
+    IllegalStateException("No authorized update channel")
+
 @Singleton
 class UpdateRepository @Inject constructor(
-    private val gitHubReleaseApi: GitHubReleaseApi
+    private val gitHubReleaseApi: GitHubReleaseApi,
+    private val updateChannelAuthorization: UpdateChannelAuthorization
 ) {
 
     suspend fun getLatestUpdate(channel: UpdateChannel): Result<AppUpdate> {
+        if (!updateChannelAuthorization.isAuthorized()) {
+            return Result.failure(NoAuthorizedUpdateChannelException())
+        }
         return runCatching {
-            val owner = BuildConfig.GITHUB_OWNER
-            val repo = BuildConfig.GITHUB_REPO
+            val owner = updateChannelAuthorization.owner
+            val repo = updateChannelAuthorization.repo
 
             val releases = when (channel) {
                 UpdateChannel.STABLE -> {

@@ -44,12 +44,18 @@ class UpdateJobService : JobService() {
         fun updateRepository(): UpdateRepository
         fun updatePreferences(): UpdatePreferences
         fun updateDownloadStore(): UpdateDownloadStore
+        fun updateChannelAuthorization(): UpdateChannelAuthorization
     }
 
     private var jobScope: CoroutineScope? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, UpdateJobEntryPoint::class.java)
+        if (!entryPoint.updateChannelAuthorization().isAuthorized()) {
+            Log.i(TAG, "Update job ${params.jobId} ignored: no authorized update channel")
+            cancelAllJobs(applicationContext)
+            return false
+        }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         jobScope = scope
         scope.launch {
@@ -64,6 +70,9 @@ class UpdateJobService : JobService() {
                 throw e
             } catch (e: NoEligibleUpdateException) {
                 Log.d(TAG, e.message.orEmpty())
+            } catch (e: NoAuthorizedUpdateChannelException) {
+                Log.w(TAG, e.message.orEmpty())
+                cancelAllJobs(applicationContext)
             } catch (e: Exception) {
                 Log.w(TAG, "Update job ${params.jobId} failed", e)
                 retry = true
@@ -80,6 +89,10 @@ class UpdateJobService : JobService() {
     }
 
     private suspend fun checkAndDownload(entryPoint: UpdateJobEntryPoint) {
+        if (!entryPoint.updateChannelAuthorization().isAuthorized()) {
+            cancelAllJobs(applicationContext)
+            return
+        }
         val preferences = entryPoint.updatePreferences()
         val autoInstallEnabled = preferences.autoInstallEnabled.first()
         if (!preferences.updateBannerEnabled.first() && !autoInstallEnabled) return
@@ -98,6 +111,10 @@ class UpdateJobService : JobService() {
     }
 
     private suspend fun installDownloaded(entryPoint: UpdateJobEntryPoint) {
+        if (!entryPoint.updateChannelAuthorization().isAuthorized()) {
+            cancelAllJobs(applicationContext)
+            return
+        }
         val preferences = entryPoint.updatePreferences()
         if (!canInstallSilently(applicationContext) || !preferences.autoInstallEnabled.first()) return
         val (tag, apkFile) = entryPoint.updateDownloadStore().pendingInstall() ?: return
@@ -113,6 +130,10 @@ class UpdateJobService : JobService() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ApkInstaller.canRequestPackageInstalls(context)
 
         fun schedulePeriodicCheck(context: Context) {
+            if (!isUpdaterAuthorized()) {
+                cancelAllJobs(context)
+                return
+            }
             val scheduler = context.jobScheduler()
             if (scheduler.hasPendingJob(JOB_ID_CHECK)) return
             val job = JobInfo.Builder(JOB_ID_CHECK, ComponentName(context, UpdateJobService::class.java))
@@ -125,6 +146,10 @@ class UpdateJobService : JobService() {
 
         /** Downloads a newer release found by the in-app check without waiting for the next periodic run. */
         fun scheduleCheckNow(context: Context) {
+            if (!isUpdaterAuthorized()) {
+                cancelAllJobs(context)
+                return
+            }
             val job = JobInfo.Builder(JOB_ID_CHECK_NOW, ComponentName(context, UpdateJobService::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .build()
@@ -136,6 +161,10 @@ class UpdateJobService : JobService() {
         }
 
         fun scheduleIdleInstall(context: Context) {
+            if (!isUpdaterAuthorized()) {
+                cancelAllJobs(context)
+                return
+            }
             if (!canInstallSilently(context)) return
             val job = JobInfo.Builder(JOB_ID_INSTALL, ComponentName(context, UpdateJobService::class.java))
                 .setRequiresDeviceIdle(true)
@@ -147,6 +176,17 @@ class UpdateJobService : JobService() {
         fun cancelIdleInstall(context: Context) {
             context.jobScheduler().cancel(JOB_ID_INSTALL)
         }
+
+        /** Cancels every updater job, including a one-shot check that may have been scheduled earlier. */
+        internal fun cancelAllJobs(context: Context) {
+            val scheduler = context.jobScheduler()
+            scheduler.cancel(JOB_ID_CHECK)
+            scheduler.cancel(JOB_ID_INSTALL)
+            scheduler.cancel(JOB_ID_CHECK_NOW)
+        }
+
+        private fun isUpdaterAuthorized(): Boolean =
+            UpdateChannelAuthorization.fromBuildConfig().isAuthorized()
 
         private fun Context.jobScheduler(): JobScheduler =
             getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler

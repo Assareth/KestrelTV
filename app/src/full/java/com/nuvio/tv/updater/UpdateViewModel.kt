@@ -43,7 +43,9 @@ data class UpdateUiState(
     val autoInstallSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
     val autoInstallNoticeEnabled: Boolean = true,
     /** Release installed automatically since the last launch, shown in the banner until dismissed. */
-    val installedUpdate: AppUpdate? = null
+    val installedUpdate: AppUpdate? = null,
+    /** True only when the update channel is authorized; the update UI stays inert otherwise. */
+    val updatesEnabled: Boolean = false
 )
 
 @HiltViewModel
@@ -51,7 +53,8 @@ class UpdateViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val updateRepository: UpdateRepository,
     private val updatePreferences: UpdatePreferences,
-    private val downloadStore: UpdateDownloadStore
+    private val downloadStore: UpdateDownloadStore,
+    private val updateChannelAuthorization: UpdateChannelAuthorization
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(UpdateUiState())
@@ -60,6 +63,11 @@ class UpdateViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            if (denyUnauthorizedAction()) {
+                downloadStore.clear()
+                return@launch
+            }
+            _uiState.update { it.copy(updatesEnabled = true) }
             val enabled = updatePreferences.updateBannerEnabled.first()
             val channel = updatePreferences.getOrInitializeUpdateChannel()
             val autoInstallEnabled = updatePreferences.autoInstallEnabled.first()
@@ -82,6 +90,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean) {
+        if (denyUnauthorizedAction()) return
         if (!force && !_uiState.value.updateBannerEnabled) return
 
         updateCheckJob?.cancel()
@@ -202,6 +211,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun setUpdateBannerEnabled(enabled: Boolean) {
+        if (denyUnauthorizedAction()) return
         val changed = _uiState.value.updateBannerEnabled != enabled
         _uiState.update {
             it.copy(
@@ -220,6 +230,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun setUpdateChannel(channel: UpdateChannel) {
+        if (denyUnauthorizedAction()) return
         val state = _uiState.value
         if (state.updateChannel == channel) return
 
@@ -250,6 +261,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun downloadUpdate() {
+        if (denyUnauthorizedAction()) return
         val update = _uiState.value.update ?: return
 
         viewModelScope.launch {
@@ -299,6 +311,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun installUpdateOrRequestPermission() {
+        if (denyUnauthorizedAction()) return
         val apkPath = _uiState.value.downloadedApkPath ?: return
         val apkFile = File(apkPath)
         if (!apkFile.exists()) {
@@ -327,6 +340,29 @@ class UpdateViewModel @Inject constructor(
         }
     }
 
+    private fun denyUnauthorizedAction(): Boolean {
+        if (updateChannelAuthorization.isAuthorized()) return false
+        updateCheckJob?.cancel()
+        UpdateJobService.cancelAllJobs(context)
+        _uiState.update { state ->
+            state.copy(
+                updatesEnabled = false,
+                showBanner = false,
+                showUnknownSourcesDialog = false,
+                isChecking = false,
+                update = null,
+                isUpdateAvailable = false,
+                isDownloading = false,
+                downloadProgress = null,
+                downloadedApkPath = null,
+                errorMessage = null,
+                feedbackMessage = null,
+                installedUpdate = null
+            )
+        }
+        return true
+    }
+
     // Shows the "updated" banner once after the idle job installed a release, then forgets it.
     private suspend fun consumeAutoInstalledUpdate() {
         val tag = updatePreferences.autoInstalledTag.first() ?: return
@@ -348,11 +384,13 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun setAutoInstallNoticeEnabled(enabled: Boolean) {
+        if (denyUnauthorizedAction()) return
         _uiState.update { it.copy(autoInstallNoticeEnabled = enabled) }
         viewModelScope.launch { updatePreferences.setAutoInstallNoticeEnabled(enabled) }
     }
 
     fun setAutoInstallEnabled(enabled: Boolean) {
+        if (denyUnauthorizedAction()) return
         _uiState.update { it.copy(autoInstallEnabled = enabled) }
         viewModelScope.launch {
             updatePreferences.setAutoInstallEnabled(enabled)
@@ -365,6 +403,7 @@ class UpdateViewModel @Inject constructor(
 
     // Background checks run while the banner or automatic installs are on; the idle install job only with the latter.
     private fun syncBackgroundJobs() {
+        if (denyUnauthorizedAction()) return
         if (BuildConfig.IS_DEBUG_BUILD) return
         val state = _uiState.value
         if (state.updateBannerEnabled || state.autoInstallEnabled) {
@@ -376,6 +415,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun openUnknownSourcesSettings() {
+        if (denyUnauthorizedAction()) return
         listOfNotNull(
             ApkInstaller.buildUnknownSourcesSettingsIntent(context),
             Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

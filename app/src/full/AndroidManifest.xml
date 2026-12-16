@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Lets the in-app updater install its own updates without a confirmation screen on Android 12+. -->
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-
+    <!-- The in-app updater is fail-closed in current builds: its components stay disabled and the
+         silent-install permission is not requested until the authorized channel is enabled. -->
     <application>
         <service
             android:name=".updater.UpdateJobService"
+            android:enabled="false"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
             android:name=".updater.UpdateInstallResultReceiver"
+            android:enabled="false"
             android:exported="false" />
     </application>
 </manifest>

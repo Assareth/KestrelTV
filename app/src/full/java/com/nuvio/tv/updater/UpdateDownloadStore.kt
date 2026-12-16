@@ -19,7 +19,8 @@ import kotlinx.coroutines.sync.withLock
 class UpdateDownloadStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val updatePreferences: UpdatePreferences,
-    private val apkDownloader: ApkDownloader
+    private val apkDownloader: ApkDownloader,
+    private val updateChannelAuthorization: UpdateChannelAuthorization
 ) {
     // Files storage instead of cache, which the system may clear before the update is installed.
     private val updatesDir: File get() = File(context.filesDir, "updates")
@@ -34,6 +35,7 @@ class UpdateDownloadStore @Inject constructor(
 
     /** Returns the already downloaded APK for this release, or null when it is missing or incomplete. */
     suspend fun downloadedFileFor(update: AppUpdate): File? {
+        if (!updateChannelAuthorization.isAuthorized()) return null
         val (tag, path) = updatePreferences.downloadedUpdate.first() ?: return null
         if (tag != update.tag) return null
         val file = File(path)
@@ -43,6 +45,7 @@ class UpdateDownloadStore @Inject constructor(
 
     /** Returns the downloaded APK when it is for a version newer than the installed one. */
     suspend fun pendingInstall(): Pair<String, File>? {
+        if (!updateChannelAuthorization.isAuthorized()) return null
         val (tag, path) = updatePreferences.downloadedUpdate.first() ?: return null
         val file = File(path)
         if (!file.exists() || !VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME)) return null
@@ -53,6 +56,9 @@ class UpdateDownloadStore @Inject constructor(
         update: AppUpdate,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): Result<File> = downloadMutex.withLock {
+        if (!updateChannelAuthorization.isAuthorized()) {
+            return@withLock Result.failure(NoAuthorizedUpdateChannelException())
+        }
         downloadedFileFor(update)?.let { return@withLock Result.success(it) }
         val destination = destinationFor(update)
         apkDownloader.download(update.assetUrl, destination, onProgress)
@@ -69,6 +75,10 @@ class UpdateDownloadStore @Inject constructor(
     }
 
     suspend fun clearIfInstalled() {
+        if (!updateChannelAuthorization.isAuthorized()) {
+            clear()
+            return
+        }
         val (tag, _) = updatePreferences.downloadedUpdate.first() ?: return
         if (!VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME)) clear()
     }

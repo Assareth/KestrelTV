@@ -37,6 +37,10 @@ fun UpdateBannerHost(
     onFeedbackShown: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    if (!state.updatesEnabled) {
+        content()
+        return
+    }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showReleaseNotes by remember { mutableStateOf(false) }
@@ -51,9 +55,9 @@ fun UpdateBannerHost(
         onFeedbackShown()
     }
 
-    DisposableEffect(lifecycleOwner, state.showUnknownSourcesDialog) {
+    DisposableEffect(lifecycleOwner, state.showUnknownSourcesDialog, state.updatesEnabled) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && state.showUnknownSourcesDialog) {
+            if (event == Lifecycle.Event.ON_RESUME && state.updatesEnabled && state.showUnknownSourcesDialog) {
                 onInstall()
             }
         }
@@ -63,7 +67,7 @@ fun UpdateBannerHost(
 
     // A newer release takes the banner; otherwise it can report the release that was just installed automatically.
     val update = state.update ?: state.installedUpdate
-    val showBanner = state.showBanner && update != null
+    val showBanner = state.updatesEnabled && state.showBanner && update != null
 
     Column(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -100,14 +104,14 @@ fun UpdateBannerHost(
         }
     }
 
-    if (showReleaseNotes && update != null) {
+    if (state.updatesEnabled && showReleaseNotes && update != null) {
         UpdateReleaseNotesDialog(
             update = update,
             onDismiss = { showReleaseNotes = false }
         )
     }
 
-    if (state.showUnknownSourcesDialog) {
+    if (state.updatesEnabled && state.showUnknownSourcesDialog) {
         UpdateUnknownSourcesDialog(
             onOpenSettings = onOpenUnknownSources,
             onDismiss = onDismissUnknownSources

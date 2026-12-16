@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
+import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.updater.UpdateChannel
 import com.nuvio.tv.updater.UpdateViewModel
 
@@ -25,6 +26,7 @@ internal fun UpdateChannelSettings(
     initialFocusRequester: FocusRequester?,
     modifier: Modifier = Modifier
 ) {
+    if (!AppFeaturePolicy.inAppUpdatesEnabled) return
     val context = LocalContext.current
     val viewModel: UpdateViewModel = hiltViewModel(context as ComponentActivity)
     val state by viewModel.uiState.collectAsStateWithLifecycle()

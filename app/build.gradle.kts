@@ -125,6 +125,23 @@ val releaseKeyPasswordValue = env("NUVIO_RELEASE_KEY_PASSWORD")
 val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")
     ?: localProperties.getProperty("NUVIO_RELEASE_STORE_PASSWORD", "815787")
 
+// In-app updater channel isolation: only the KestrelTV fork is allowed, and updates stay fail-closed until an
+// authorized channel and a production signer digest are explicitly configured (see docs/UPDATER.md).
+val kestrelUpdateOwner = resolveProperty(devProperties, localProperties, "KESTREL_UPDATE_OWNER", "ErsiZyka")
+val kestrelUpdateRepo = resolveProperty(devProperties, localProperties, "KESTREL_UPDATE_REPO", "KestrelTV")
+val kestrelUpdateSignerSha256 = resolveProperty(
+    devProperties,
+    localProperties,
+    "KESTREL_UPDATE_SIGNER_SHA256",
+    ""
+).trim().lowercase()
+val kestrelUpdateChannelAuthorizedRequested = parseBooleanProperty(
+    resolveProperty(devProperties, localProperties, "KESTREL_UPDATE_CHANNEL_AUTHORIZED", "false")
+)
+val kestrelUpdateChannelAuthorized = kestrelUpdateChannelAuthorizedRequested &&
+    kestrelUpdateSignerSha256.matches(Regex("[0-9a-f]{64}")) &&
+    !useDebugReleaseSigning
+
 android {
     namespace = "com.nuvio.tv"
     compileSdk = 36
@@ -176,9 +193,11 @@ android {
         buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
-        // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"NuvioMedia\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioTV\"")
+        // In-app updater (GitHub Releases) — isolated to KestrelTV and fail-closed by default.
+        buildConfigField("String", "GITHUB_OWNER", buildConfigString(kestrelUpdateOwner))
+        buildConfigField("String", "GITHUB_REPO", buildConfigString(kestrelUpdateRepo))
+        buildConfigField("boolean", "UPDATE_CHANNEL_AUTHORIZED", kestrelUpdateChannelAuthorized.toString())
+        buildConfigField("String", "UPDATE_SIGNER_SHA256", buildConfigString(kestrelUpdateSignerSha256))
     }
 
     flavorDimensions += "distribution"
@@ -186,7 +205,7 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")

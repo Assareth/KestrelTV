@@ -44,6 +44,7 @@ object ApkInstaller {
         background: Boolean,
         withDexMetadata: Boolean = true
     ) {
+        if (!isAuthorized()) return
         val packageInstaller = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -84,6 +85,7 @@ object ApkInstaller {
 
     /** Hands the APK to the system installer screen, used when the session install cannot be completed. */
     fun launchSystemInstaller(context: Context, apkFile: File) {
+        if (!isAuthorized()) return
         val authority = "${BuildConfig.APPLICATION_ID}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, apkFile)
 
@@ -94,6 +96,8 @@ object ApkInstaller {
 
         context.startActivity(intent)
     }
+
+    private fun isAuthorized(): Boolean = UpdateChannelAuthorization.fromBuildConfig().isAuthorized()
 
     private fun PackageInstaller.Session.writeFile(name: String, file: File) {
         file.inputStream().use { input ->

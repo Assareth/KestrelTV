@@ -19,6 +19,10 @@ private const val TAG = "UpdateInstall"
 class UpdateInstallResultReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (!UpdateChannelAuthorization.fromBuildConfig().isAuthorized()) {
+            Log.i(TAG, "Ignoring install result: no authorized update channel")
+            return
+        }
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val background = intent.getBooleanExtra(EXTRA_BACKGROUND, false)
@@ -48,6 +52,7 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
     }
 
     private fun retryAfterFailure(context: Context, apkFile: File?, background: Boolean, withDexMetadata: Boolean) {
+        if (!UpdateChannelAuthorization.fromBuildConfig().isAuthorized()) return
         if (apkFile == null || !apkFile.exists()) return
         runCatching {
             when {

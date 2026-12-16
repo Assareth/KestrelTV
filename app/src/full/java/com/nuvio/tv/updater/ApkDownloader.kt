@@ -9,7 +9,8 @@ import javax.inject.Singleton
 
 @Singleton
 class ApkDownloader @Inject constructor(
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val updateChannelAuthorization: UpdateChannelAuthorization
 ) {
 
     suspend fun download(
@@ -17,6 +18,9 @@ class ApkDownloader @Inject constructor(
         destinationFile: File,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit
     ): Result<File> {
+        if (!updateChannelAuthorization.isAuthorized()) {
+            return Result.failure(NoAuthorizedUpdateChannelException())
+        }
         return runCatching {
             destinationFile.parentFile?.mkdirs()
             if (destinationFile.exists()) destinationFile.delete()
