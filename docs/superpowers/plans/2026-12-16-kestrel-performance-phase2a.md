@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Non toccare player, buffer, `largeHeap`, qualità video, trailer/effetti, `MemoryBudget` o stringhe/branding.
-- `AUTO` senza pressione deve riprodurre i limiti Coil esistenti (percentuali `0.15/0.20/0.25` su budget heap o `largeMemoryClass`); nessun profilo o trim può aumentare il ceiling legacy.
+- `legacyImageCacheBytes` riproduce i limiti Coil esistenti (percentuali `0.15/0.20/0.25` su budget heap o `largeMemoryClass`) e resta il tetto massimo; il budget effettivo applica il moltiplicatore del tier effettivo sia in `AUTO` sia nei profili espliciti, con clamp hardware e cap pressione; nessun profilo o trim può aumentare il ceiling legacy.
 - Segnali: RAM totale/disponibile, heap, `memoryClass`, `isLowRam`, core, API, ABI, display; valori ignoti → fallback conservativi; nessuna decisione da un solo segnale (RAM da sola non basta).
 - Override persistente device-wide in `SharedPreferences` sincrona; profilo richiesto ed effettivo separati.
 - Pressione memoria via `ComponentCallbacks2.onTrimMemory`/`onLowMemory` con isteresi a clock monotono; `UI_HIDDEN` non è pressione; recupero con un solo deadline job, nessun polling a regime.
@@ -51,7 +51,7 @@
 
 **Files:** `PerformanceProfile.kt`, `PerformanceSignals.kt`, `PerformanceAdvancedSignals.kt`, `PerformancePolicy.kt`, `PerformancePolicyTable.kt`, `PerformanceEngine.kt`, test `PerformancePolicyCompatibilityTest.kt`, `PerformanceTierTest.kt`, `PerformanceHysteresisTest.kt`, `PerformanceSignalMappingTest.kt`.
 
-- [ ] Scrivere prima i test rossi: `AUTO` = ceiling Coil legacy esatto per 1 GB/512 heap, 1 GB/256, 2 GB/512, 4 GB/1024, RAM sconosciuta; fattori espliciti `ULTRA_LITE=0.50`, `LITE=0.65`, `BALANCED=0.85`, `PERFORMANCE=1.00` del ceiling legacy; clamp al `deviceTier` e mai aumento.
+- [ ] Scrivere prima i test rossi: `legacyImageCacheBytes` = ceiling Coil legacy esatto per 1 GB/512 heap, 1 GB/256, 2 GB/512, 4 GB/1024, RAM sconosciuta; budget effettivo = ceiling legacy × fattore del tier effettivo (`ULTRA_LITE=0.50`, `LITE=0.65`, `BALANCED=0.85`, `PERFORMANCE=1.00`) sia `AUTO` sia esplicito, con clamp al `deviceTier`, cap pressione e mai aumento.
 - [ ] Test tier multi-segnale: RAM alta da sola non basta per `PERFORMANCE`; RAM bassa da sola non forza `ULTRA_LITE`; `isLowRam` capea a `LITE`; core/API/ABI/display/heap/`memoryClass` mancanti sono conservativi; `isLowRam = null`/fatti vuoti → `ULTRA_LITE`.
 - [ ] Test isteresi con clock virtuale: `CRITICAL` immediato; pressione non critica confermata dopo `downshiftConfirmMs`; osservazione contraria azzera il candidato; recupero dopo `recoveryHoldMs` senza osservazioni intermedie; nuovo evento di pressione estende il hold; nessun deadline quando stabile.
 - [ ] Test mapping livelli: `UI_HIDDEN` → `NONE` (ignorato), `RUNNING_CRITICAL`/`COMPLETE`/`onLowMemory` → `CRITICAL`, `RUNNING_LOW` → `MODERATE`, `RUNNING_MODERATE` → `LOW`, valori ignoti conservativi; RAM disponibile derivata (5%/10%/15%) e `lowMemory`.
@@ -97,7 +97,8 @@
 
 ## Limiti dichiarati (Fase 2A)
 
-- Nessuna misura runtime/PSS/jank/benchmark: nessun beneficio quantitativo dichiarato; i fattori dei profili espliciti sono tetti conservativi provisional.
+- Decisione di integrazione (post-review Fase 2A): la specifica missione/`docs/ARCHITECTURE.md` prevale sulla provvisoria compatibilità numerica `AUTO` = ceiling legacy. `legacyImageCacheBytes` resta il limite massimo e la sua formula è testata separatamente; il budget effettivo scala col tier effettivo per `AUTO` e profili espliciti (clamp hardware + pressione). Fattori e soglie restano provvisori: hit rate cache, qualità percepita, PSS/jank e benefici non sono misurati (**NOT TESTED**). Nessuna modifica a qualità video, player o `largeHeap`; UI su branch separato.
+- Nessuna misura runtime/PSS/jank/benchmark: nessun beneficio quantitativo dichiarato; i fattori dei profili (incluso `AUTO`) sono tetti conservativi provisional.
 - `PerformanceTuning`/soglie e fattori sono centralizzati in `PerformancePolicyTable`/`PerformanceTuning`, da calibrare solo con benchmark in fase 11.
 - Thermal/network/frame/decoder, effetti/trailer e UI D-pad restano fuori dal comportamento di questa slice; sono esposte solo le API.
 - `DiskCache` Coil non è modificabile a runtime e resta invariato (nessun `AppRestarter`).

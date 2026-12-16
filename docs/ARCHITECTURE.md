@@ -52,15 +52,16 @@ Legenda: **[IMPLEMENTATO-OGGI]** presente nella base o nel clone; **[DECISIONE]*
 - **Rete**: OkHttp/Retrofit; client dedicati per addon/Coil/debrid/Trakt. Cleartext/trust-all esistenti sono un debito di sicurezza (KI-09) da ridurre senza rompere gli addon locali.
 - **Modalità locale**: nessun login obbligatorio; profili, libreria, progressi, addon e media locali devono funzionare senza endpoint esterni. Le funzionalità account/cloud sono opt-in e non devono introdurre chiavi o servizi Nuvio di default.
 
-## 4. Performance Engine (specifica futura, non implementata)
+## 4. Performance Engine (specifica; nucleo Fase 2A integrato su `kestrel/integration`)
 
 **Obiettivo**: sostituire la logica sparsa (`MemoryBudget`, `NuvioExoPlayerPerformanceHelper`, buffer settings, cache Coil/HTTP, politica startup) con un unico punto decisionale testabile, senza modificare i default finché non misurati.
 
 - **Modalità**: `AUTO`, `ULTRA_LITE`, `LITE`, `BALANCED`, `PERFORMANCE`. `AUTO` seleziona il tier in base ai parametri; le altre forzano il profilo.
+- **Budget immagine Fase 2A (decisione di integrazione)**: `legacyImageCacheBytes` (formula Coil `0.15/0.20/0.25` su budget heap o `largeMemoryClass`) resta il **limite massimo** ed è testato separatamente. Il budget effettivo `image.maxBytes` applica il moltiplicatore del **tier effettivo** sia in `AUTO` (tier hardware rilevato) sia nei profili espliciti (clampati al tier hardware), poi cappato dalla pressione memoria (`LOW`→`BALANCED`, `MODERATE`→`LITE`, `CRITICAL`→`ULTRA_LITE`); `AUTO` su hardware low-end non può risultare più permissivo di un profilo esplicito. Fattori `0.50/0.65/0.85/1.00` provvisori e non misurati. Nessuna riduzione della qualità video, nessuna modifica al player o a `largeHeap`.
 - **Ingressi multiparametro**: RAM totale, RAM disponibile/pressione memoria (`onTrimMemory`/LMK), `heapMb`, `isLowRam`, numero core, API/device TV, stato di riproduzione (SD/HD/4K, codec, HDR/DV), cache/decoder attivi. Nessuna decisione basata su un solo valore (es. solo RAM o solo heap).
 - **Isteresi**: cambi di tier solo dopo soglie superate per un numero minimo di campioni/isteresi temporale e con margine tra salita/discesa; evitare flip-flop durante playback o picchi temporanei. Valori esatti da definire con benchmark.
 - **Vincoli**: nessun cap della memoria video basato su RAM; `largeHeap` non si cambia senza benchmark comparativo; nessuna regressione dei 4 buffer/allocator esistenti senza misura; ogni modifica deve avere test unitari della policy (tabella ingressi→modalità→soglie) e benchmark su 1 GB, 1,7 GB, 2 GB e device 4K.
-- **Stato**: **[FUTURO]**. Oggi esistono solo i meccanismi 1.1.1 documentati in `AUDIT.md`; nessun valore o soglia è stato misurato in questo task (**NOT TESTED**).
+- **Stato**: **[PARZIALE — Fase 2A]**. Motore puro, runtime Hilt, persistenza device-wide e cap/trim della memory cache Coil sono integrati in `kestrel/integration`; restano **[FUTURO]** calibrazione con benchmark fase 11, misure runtime/PSS/jank e gli altri consumatori. Nessun valore o soglia è misurato (**NOT TESTED**).
 
 ## 5. Specifica delle modifiche foundation (per il primo piano)
 

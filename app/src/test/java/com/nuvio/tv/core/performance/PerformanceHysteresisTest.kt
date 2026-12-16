@@ -2,6 +2,7 @@ package com.nuvio.tv.core.performance
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PerformanceHysteresisTest {
@@ -211,6 +212,42 @@ class PerformanceHysteresisTest {
         assertNull(cleared.pendingDownshift)
         assertNull(cleared.pendingDownshiftSinceMs)
         assertNull(engine.nextDeadlineMs(cleared))
+    }
+
+    @Test
+    fun `AUTO recovery restores the device tier budget instead of the legacy ceiling`() {
+        val balancedFacts =
+            facts.copy(
+                totalRamBytes = 934_536L * 1024L,
+                heapLimitBytes = 512L * mib,
+                memoryClassBytes = 512L * mib,
+            )
+        val balancedLegacy = PerformancePolicyTable.legacyImageCacheBytes(balancedFacts)
+        val balancedBudget = (balancedLegacy * 0.85).toLong()
+        val initial = engine.initial(balancedFacts, PerformanceProfile.AUTO)
+        assertEquals(PerformanceTier.BALANCED, initial.deviceTier)
+        assertEquals(40_265_318L, balancedLegacy)
+        assertEquals(balancedBudget, initial.policy.image.maxBytes)
+
+        val critical = engine.reduce(initial, pressure(MemoryPressure.CRITICAL), 1_000L)
+        assertEquals(PerformanceTier.ULTRA_LITE, critical.policy.effectiveTier)
+        assertEquals((balancedLegacy * 0.50).toLong(), critical.policy.image.maxBytes)
+        assertEquals(11_000L, engine.nextDeadlineMs(critical))
+
+        val recovered = engine.onDeadline(critical, PerformanceObservation(), 11_000L)
+        assertEquals(MemoryPressure.NONE, recovered.activePressure)
+        assertEquals(PerformanceTier.BALANCED, recovered.policy.effectiveTier)
+        assertEquals(balancedBudget, recovered.policy.image.maxBytes)
+        assertTrue(recovered.policy.image.maxBytes < balancedLegacy)
+
+        val explicitPerformance = engine.initial(balancedFacts, PerformanceProfile.PERFORMANCE)
+        assertEquals(balancedBudget, explicitPerformance.policy.image.maxBytes)
+        val explicitCritical = engine.reduce(explicitPerformance, pressure(MemoryPressure.CRITICAL), 1_000L)
+        assertEquals((balancedLegacy * 0.50).toLong(), explicitCritical.policy.image.maxBytes)
+        val explicitRecovered = engine.onDeadline(explicitCritical, PerformanceObservation(), 11_000L)
+        assertEquals(PerformanceProfile.PERFORMANCE, explicitRecovered.requestedProfile)
+        assertEquals(PerformanceTier.BALANCED, explicitRecovered.policy.effectiveTier)
+        assertEquals(balancedBudget, explicitRecovered.policy.image.maxBytes)
     }
 
     @Test

@@ -13,8 +13,9 @@ object PerformancePolicyTable {
     private const val COIL_MID_RAM_CACHE_PERCENT = 0.20
     private const val COIL_HIGH_RAM_CACHE_PERCENT = 0.25
 
-    // Explicit profiles only reduce the legacy ceiling; super-lite..performance are
-    // provisional ceilings pending the phase 11 benchmarks.
+    // The effective tier (hardware tier for AUTO, clamped explicit profile otherwise, then
+    // memory-pressure cap) scales the legacy ceiling for every profile. Factors are provisional
+    // pending the phase 11 benchmarks; legacyImageCacheBytes always stays the maximum ceiling.
     private const val ULTRA_LITE_FACTOR = 0.50
     private const val LITE_FACTOR = 0.65
     private const val BALANCED_FACTOR = 0.85
@@ -86,17 +87,15 @@ object PerformancePolicyTable {
     ): PerformancePolicy {
         val legacyCeiling = legacyImageCacheBytes(facts)
         val requestedTier = requestedProfile.toTierOrNull()
-        val allowedByDevice =
+        val baseTier =
             if (requestedTier == null) {
-                PerformanceTier.PERFORMANCE
+                deviceTier
             } else {
                 PerformanceTier.lower(requestedTier, deviceTier)
             }
         val pressureCap = pressureCapTier(pressure) ?: PerformanceTier.PERFORMANCE
-        val reportedBaseTier = requestedTier ?: deviceTier
-        val effectiveTier = PerformanceTier.lower(PerformanceTier.lower(reportedBaseTier, deviceTier), pressureCap)
-        val budgetTier = PerformanceTier.lower(allowedByDevice, pressureCap)
-        val maxBytes = (legacyCeiling * factorFor(budgetTier)).toLong().coerceIn(0L, legacyCeiling)
+        val effectiveTier = PerformanceTier.lower(baseTier, pressureCap)
+        val maxBytes = (legacyCeiling * factorFor(effectiveTier)).toLong().coerceIn(0L, legacyCeiling)
         return PerformancePolicy(
             requestedProfile = requestedProfile,
             effectiveTier = effectiveTier,

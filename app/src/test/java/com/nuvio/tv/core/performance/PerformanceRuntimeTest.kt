@@ -257,6 +257,8 @@ class PerformanceRuntimeTest {
         every { activityManager.memoryClass } returns 1024
         every { activityManager.largeMemoryClass } returns 1024
         val androidSource = AndroidPerformanceSignalSource(context)
+        val androidFacts = androidSource.readDeviceFacts()
+        val expectedImage = PerformanceEngine().initial(androidFacts, PerformanceProfile.AUTO).policy.image
         val androidRuntime =
             PerformanceRuntime(
                 preferences = preferences,
@@ -270,12 +272,14 @@ class PerformanceRuntimeTest {
         androidSource.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
 
         assertEquals(MemoryPressure.NONE, androidRuntime.effectivePolicy.value.memoryPressure)
-        assertEquals(legacy, androidRuntime.effectivePolicy.value.image.maxBytes)
+        assertEquals(expectedImage.legacyCeilingBytes, androidRuntime.effectivePolicy.value.image.legacyCeilingBytes)
+        assertEquals(expectedImage.maxBytes, androidRuntime.effectivePolicy.value.image.maxBytes)
         assertTrue(scheduler.activeJobs().isEmpty())
 
         clock.now = 1_000L
         androidSource.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         assertEquals(MemoryPressure.NONE, androidRuntime.effectivePolicy.value.memoryPressure)
+        assertEquals(expectedImage.maxBytes, androidRuntime.effectivePolicy.value.image.maxBytes)
         assertEquals(1, scheduler.activeJobs().size)
         assertEquals(4_000L, scheduler.activeJobs().single().dueAtMs)
     }
