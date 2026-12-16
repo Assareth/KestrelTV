@@ -216,6 +216,9 @@ class BrandingAssetsTest(unittest.TestCase):
                 ] = (foreground, foreground)
         for variant in LAUNCHER_VARIANTS[1:]:
             expected[f"app/src/main/res/mipmap-xhdpi/banner_{variant}.png"] = (320, 180)
+        for variant in LAUNCHER_VARIANTS:
+            suffix = f"_{variant}" if variant else ""
+            expected[f"app/src/main/res/drawable-nodpi/ic_launcher_raster{suffix}.png"] = (192, 192)
         for rel, size in expected.items():
             with self.subTest(rel=rel):
                 self.assertEqual(size, png_size(ROOT / rel))

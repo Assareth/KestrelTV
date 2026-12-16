@@ -4,10 +4,14 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.database.Cursor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.media.tv.TvContract
 import androidx.tvprovider.media.tv.TvContractCompat
+import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.WatchProgress
 import io.mockk.coEvery
 import io.mockk.every
@@ -83,6 +87,35 @@ class AndroidTvChannelManagerTest {
     @After
     fun tearDown() {
         unmockkAll()
+    }
+
+    @Test
+    fun `writeChannelLogo decodes dedicated raster resource`() {
+        val bitmap = mockk<Bitmap>(relaxed = true)
+        val logoUri = mockk<Uri>(relaxed = true)
+        val resources = mockk<Resources>(relaxed = true)
+        every { context.resources } returns resources
+        mockkStatic(BitmapFactory::class)
+        every {
+            BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_raster)
+        } returns bitmap
+        every { contentResolver.openOutputStream(any<Uri>()) } returns mockk(relaxed = true)
+        mockkStatic(TvContractCompat::class)
+        every { TvContractCompat.buildChannelLogoUri(any<Long>()) } returns logoUri
+
+        val method = AndroidTvChannelManager::class.java.getDeclaredMethod(
+            "writeChannelLogo",
+            java.lang.Long.TYPE
+        )
+        method.isAccessible = true
+        method.invoke(manager, channelId)
+
+        verify(exactly = 1) {
+            BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_raster)
+        }
+        verify(exactly = 1) {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, any<java.io.OutputStream>())
+        }
     }
 
     @Test

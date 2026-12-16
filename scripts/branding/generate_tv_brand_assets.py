@@ -33,6 +33,7 @@ COLORS = {
 LAUNCHER_VARIANTS = ("", "arctic_blue", "emerald", "rose_gold", "copper", "graphite")
 WORDMARK_VARIANTS = ("", "arctic_blue", "gold", "graphite", "jade", "rose_gold")
 DENSITIES = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}
+RASTER_ICON_SIZE = 192
 
 _MASK_CACHE: dict[tuple[int, bool], Image.Image] = {}
 _GRADIENT_CACHE: dict[tuple[int, tuple[int, int, int], tuple[int, int, int], float], Image.Image] = {}
@@ -281,6 +282,10 @@ def main():
             save(banner(1280, 720, vc1, vc2), res / "drawable/tv_banner.png")
             save(banner(1920, 1080, vc1, vc2), res / "drawable-nodpi/tv_banner.png")
         save(banner(320, 180, vc1, vc2), res / f"mipmap-xhdpi/banner{suffix}.png")
+        save(
+            icon(RASTER_ICON_SIZE, vc1, vc2),
+            res / f"drawable-nodpi/ic_launcher_raster{suffix}.png",
+        )
         for density, factor in DENSITIES.items():
             legacy = int(48 * factor)
             foreground = int(108 * factor)
