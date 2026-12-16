@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.auth.AuthManager
+import com.nuvio.tv.core.auth.QrLoginConfigurationPolicy
+import com.nuvio.tv.core.auth.QrLoginNotConfiguredException
 import com.nuvio.tv.core.auth.diagnostics.AuthDiagnosticsSession
 import com.nuvio.tv.core.logging.bodySnippetForLog
 import com.nuvio.tv.core.logging.diagnosticSummary
@@ -99,6 +101,9 @@ class AccountViewModel @Inject constructor(
 
     val usesEmailPasswordLogin: Boolean
         get() = serverConfiguration.isCustom && serverConfiguration.capabilities.emailPasswordAuth
+
+    val isQrLoginConfigured: Boolean
+        get() = QrLoginConfigurationPolicy.isConfigured(serverConfiguration)
 
     init {
         observeAuthState()
@@ -275,6 +280,10 @@ class AccountViewModel @Inject constructor(
     }
 
     fun startQrLogin() {
+        if (!isQrLoginConfigured) {
+            showQrLoginNotConfigured()
+            return
+        }
         viewModelScope.launch {
             val traceId = qrLoginTraceCounter.incrementAndGet()
             val startedAtMs = SystemClock.elapsedRealtime()
@@ -382,6 +391,10 @@ class AccountViewModel @Inject constructor(
     }
 
     fun pollQrLogin() {
+        if (!isQrLoginConfigured) {
+            showQrLoginNotConfigured()
+            return
+        }
         viewModelScope.launch {
             Log.d(TAG, "QR_LOGIN[${activeQrLoginTraceId ?: "-"}] manual poll requested")
             pollQrLoginOnce()
@@ -389,6 +402,10 @@ class AccountViewModel @Inject constructor(
     }
 
     fun exchangeQrLogin() {
+        if (!isQrLoginConfigured) {
+            showQrLoginNotConfigured()
+            return
+        }
         viewModelScope.launch {
             val current = _uiState.value
             val traceId = activeQrLoginTraceId
@@ -460,6 +477,29 @@ class AccountViewModel @Inject constructor(
                 qrLoginNonce = null,
                 qrLoginBitmap = null,
                 qrLoginStatus = null,
+                qrLoginExpiresAtMillis = null
+            )
+        }
+    }
+
+    private fun showQrLoginNotConfigured() {
+        Log.d(TAG, "QR_LOGIN start skipped: qr_login_service_not_configured")
+        cancelQrLoginPolling()
+        activeQrLoginTraceId = null
+        activeQrLoginDiagnostics = null
+        qrLoginPollAttempt = 0
+        qrLoginExchangeInFlight = false
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                error = null,
+                qrLoginCode = null,
+                qrLoginUserCode = null,
+                qrLoginUrl = null,
+                qrLoginVerificationUri = null,
+                qrLoginNonce = null,
+                qrLoginBitmap = null,
+                qrLoginStatus = context.getString(R.string.auth_qr_service_not_configured),
                 qrLoginExpiresAtMillis = null
             )
         }
@@ -580,6 +620,9 @@ class AccountViewModel @Inject constructor(
     }
 
     private fun userFriendlyError(e: Throwable): String {
+        if (e is QrLoginNotConfiguredException) {
+            return context.getString(R.string.auth_qr_service_not_configured)
+        }
         val raw = e.message ?: ""
         val message = raw.lowercase()
         val compactRaw = raw.bodySnippetForLog()
@@ -617,6 +660,10 @@ class AccountViewModel @Inject constructor(
             message.contains("invalid device nonce") ->
                 R.string.account_error_qr_login_invalid_request
 
+            // Local/remote QR URL configuration errors are not network failures
+            message.contains("no scheme was found") || message.contains("expected url scheme") ->
+                R.string.auth_qr_service_not_configured
+
             // Network errors
             message.contains("unable to resolve host") || message.contains("no address associated") -> R.string.account_error_no_internet
             message.contains("timeout") || message.contains("timed out") -> R.string.account_error_connection_timeout
@@ -636,6 +683,10 @@ class AccountViewModel @Inject constructor(
     }
 
     private fun startQrLoginPolling() {
+        if (!isQrLoginConfigured) {
+            showQrLoginNotConfigured()
+            return
+        }
         cancelQrLoginPolling()
         val traceId = activeQrLoginTraceId
         qrLoginPollAttempt = 0
@@ -665,6 +716,10 @@ class AccountViewModel @Inject constructor(
     }
 
     private suspend fun pollQrLoginOnce() {
+        if (!isQrLoginConfigured) {
+            showQrLoginNotConfigured()
+            return
+        }
         val current = _uiState.value
         val traceId = activeQrLoginTraceId
         val diagnostics = activeQrLoginDiagnostics
