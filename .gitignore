@@ -50,6 +50,8 @@ scripts/*
 !scripts/release_beta.py
 !scripts/tests/
 !scripts/tests/*.py
+!scripts/branding/
+!scripts/branding/**
 /supabase
 /SUPPORTER_COSMETICS.md
 tv-samples
