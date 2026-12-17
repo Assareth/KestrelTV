@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.rememberPolicyPrefetchStrategy
 import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
 import com.nuvio.tv.core.performance.SpoilerMaskMode
 import android.view.KeyEvent as AndroidKeyEvent
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -418,7 +418,7 @@ fun EpisodesRow(
     val isOverlayOpen = optionsEpisode != null
     val cardMetrics = rememberEpisodeCardMetrics(posterCardCornerRadiusDp)
     val density = LocalDensity.current
-    val rowPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
+    val rowPrefetchStrategy = rememberPolicyPrefetchStrategy()
     val initialEpisodeIndex = remember(dedupedEpisodes, restoreEpisodeId, scrollToEpisodeId, anchorEpisodeId) {
         val initialEpisodeId = restoreEpisodeId ?: scrollToEpisodeId ?: anchorEpisodeId
         val targetIndex = dedupedEpisodes.indexOfFirst { it.id == initialEpisodeId }
@@ -550,6 +550,7 @@ fun EpisodesRow(
                 imdbRating = imdbRating,
                 isMarkedWatched = isMarkedWatched,
                 blurUnwatched = blurUnwatchedEpisodes,
+                overlayStyle = episodeOptionsOverlayStyle,
                 suppressMarquee = isOverlayOpen,
                 cardMetrics = cardMetrics,
                 onClick = episodeOnClick,
@@ -646,6 +647,7 @@ private fun EpisodeCard(
     imdbRating: Double? = null,
     isMarkedWatched: Boolean = false,
     blurUnwatched: Boolean = false,
+    overlayStyle: EpisodeOptionsOverlayStyle,
     suppressMarquee: Boolean = false,
     cardMetrics: EpisodeCardMetrics,
     onClick: () -> Unit,
@@ -761,9 +763,6 @@ private fun EpisodeCard(
             }
             .build()
     }
-    val overlayBackdropUrl = remember(episode.thumbnail) {
-        episodeOverlayBackdropUrl(episode.thumbnail)
-    }
     val overlayBackdropWidthPx = remember(configuration, density) {
         with(density) { configuration.screenWidthDp.dp.roundToPx() }
     }
@@ -771,19 +770,18 @@ private fun EpisodeCard(
         with(density) { configuration.screenHeightDp.dp.roundToPx() }
     }
     val imageLoader = context.imageLoader
-    val overlayPrefetchUrl = remember(episode.thumbnail, shouldBlur) {
-        if (shouldBlur) {
-            episode.thumbnail?.takeIf { it.isNotBlank() }
-        } else {
-            overlayBackdropUrl
-        }
-    }
+    val effects = LocalUiEffectsPolicy.current
+    val overlayMask = effects.spoilerMaskMode(shouldBlurEpisodeOverlayBackdrop(overlayStyle, blurUnwatched, isWatched))
+    val blurOverlay = overlayMask == SpoilerMaskMode.BLUR
+    val overlayPrefetchUrl = if (effects.speculativePrefetchEnabled) {
+        episodeOverlayImageUrl(episode.thumbnail, overlayStyle, overlayMask)
+    } else null
     LaunchedEffect(
         isFocused,
         overlayPrefetchUrl,
         overlayBackdropWidthPx,
         overlayBackdropHeightPx,
-        shouldBlur
+        blurOverlay
     ) {
         if (!isFocused) return@LaunchedEffect
         val url = overlayPrefetchUrl ?: return@LaunchedEffect
@@ -792,22 +790,22 @@ private fun EpisodeCard(
         val (decodeWidthPx, decodeHeightPx) = episodeOverlayBackdropDecodeSize(
             overlayBackdropWidthPx,
             overlayBackdropHeightPx,
-            shouldBlur
+            blurOverlay
         )
         val cacheKey = episodeOverlayBackdropMemoryCacheKey(
             url,
             decodeWidthPx,
             decodeHeightPx,
-            shouldBlur
+            blurOverlay
         )
         if (imageLoader.memoryCache?.get(MemoryCache.Key(cacheKey)) != null) return@LaunchedEffect
-        imageLoader.enqueue(
+        imageLoader.execute(
             episodeOverlayBackdropRequest(
                 context,
                 url,
                 overlayBackdropWidthPx,
                 overlayBackdropHeightPx,
-                blur = shouldBlur
+                blur = blurOverlay
             )
         )
     }

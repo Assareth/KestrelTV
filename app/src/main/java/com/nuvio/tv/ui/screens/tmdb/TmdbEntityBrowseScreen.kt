@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.tmdb
 
+import com.nuvio.tv.ui.theme.rememberPolicyPrefetchStrategy
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -283,6 +283,7 @@ private fun TmdbEntityBrowseContent(
                             val railKey = "${rail.mediaType.value}_${rail.railType.value}"
                             val rememberedFocusedIndex = focusedItemIndexByRail[railKey] ?: 0
                             val isRestoreRail = pendingRestoreRailKey == null || pendingRestoreRailKey == railKey
+                            val strategy = rememberPolicyPrefetchStrategy()
                             EntityRailRow(
                                 rail = rail,
                                 initialFocusRequester = if (railIndex == 0) firstCardFocusRequester else null,
@@ -290,7 +291,7 @@ private fun TmdbEntityBrowseContent(
                                 rowListState = railListStates.getOrPut(railKey) {
                                     LazyListState(
                                         firstVisibleItemIndex = rememberedFocusedIndex,
-                                        prefetchStrategy = LazyListPrefetchStrategy(nestedPrefetchItemCount = 2)
+                                        prefetchStrategy = strategy
                                     )
                                 },
                                 itemFocusRequesters = railFocusRequesters.getOrPut(railKey) { mutableMapOf() },

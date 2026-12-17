@@ -17,6 +17,7 @@ data class UiEffectsPolicy(
 ) {
     val artworkSamplingAllowed: Boolean get() = effectLevel == EffectLevel.FULL
     val speculativePrefetchEnabled: Boolean get() = prefetchAheadItems > 0
+    val recommendationPrefetchAllowed: Boolean get() = speculativePrefetchEnabled && effectLevel == EffectLevel.FULL
     val panelBlurScale: Float
         get() =
             when (effectLevel) {

@@ -1,5 +1,7 @@
 package com.nuvio.tv
 
+import androidx.compose.runtime.rememberUpdatedState
+import com.nuvio.tv.ui.theme.LocalNestedPrefetchCount
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -617,7 +619,10 @@ open class MainActivity : ComponentActivity() {
             }
             val discoverLocation = mainUiPrefs.discoverLocation
 
-            CompositionLocalProvider(LocalUiEffectsPolicy provides uiEffectsPolicy) {
+            CompositionLocalProvider(
+                LocalUiEffectsPolicy provides uiEffectsPolicy,
+                LocalNestedPrefetchCount provides rememberUpdatedState(uiEffectsPolicy.nestedPrefetchItemCount)
+            ) {
             NuvioTheme(
                 appTheme = mainUiPrefs.theme,
                 customThemeColors = mainUiPrefs.customThemeColors,

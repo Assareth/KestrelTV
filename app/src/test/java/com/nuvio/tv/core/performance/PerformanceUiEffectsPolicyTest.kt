@@ -96,6 +96,7 @@ class PerformanceUiEffectsPolicyTest {
         assertFalse(ui.autoTrailerEnabled(true))
         assertFalse(ui.speculativePrefetchEnabled)
         assertFalse(ui.artworkSamplingAllowed)
+        assertFalse(ui.recommendationPrefetchAllowed)
         assertEquals(SpoilerMaskMode.OPAQUE, ui.spoilerMaskMode(preferenceActive = true))
         assertEquals(SpoilerMaskMode.NONE, ui.spoilerMaskMode(preferenceActive = false))
     }
@@ -118,6 +119,7 @@ class PerformanceUiEffectsPolicyTest {
         assertFalse(ui.autoTrailerEnabled(false))
         assertTrue(ui.speculativePrefetchEnabled)
         assertFalse(ui.artworkSamplingAllowed)
+        assertFalse(ui.recommendationPrefetchAllowed)
         assertEquals(SpoilerMaskMode.BLUR, ui.spoilerMaskMode(preferenceActive = true))
     }
 
@@ -136,6 +138,7 @@ class PerformanceUiEffectsPolicyTest {
             val ui = policy.toUiEffectsPolicy()
             assertFalse("preference off must never be raised by policy", ui.autoTrailerEnabled(false))
             assertTrue(ui.artworkSamplingAllowed)
+            assertTrue(ui.recommendationPrefetchAllowed)
             assertEquals(SpoilerMaskMode.BLUR, ui.spoilerMaskMode(preferenceActive = true))
             assertEquals(SpoilerMaskMode.NONE, ui.spoilerMaskMode(preferenceActive = false))
         }

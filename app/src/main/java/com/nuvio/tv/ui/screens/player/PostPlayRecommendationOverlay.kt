@@ -5,6 +5,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import kotlinx.coroutines.yield
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
@@ -196,9 +198,13 @@ fun PostPlayRecommendationOverlay(
         pendingNavigationFocusDirection = 0
     }
 
-    LaunchedEffect(recommendation.id, recommendation.backdrop, recommendation.logo) {
+    val prefetchAllowed = LocalUiEffectsPolicy.current.recommendationPrefetchAllowed
+    LaunchedEffect(prefetchAllowed, recommendation.id, recommendation.backdrop, recommendation.logo) {
+        if (!prefetchAllowed) return@LaunchedEffect
+        // Coil 3 has no request priority. Let visible requests start first and keep work cancellable.
+        yield()
         recommendation.backdrop?.let { url ->
-            imageLoader.enqueue(
+            imageLoader.execute(
                 ImageRequest.Builder(context)
                     .data(url)
                     .size(1280, 720)
@@ -206,7 +212,7 @@ fun PostPlayRecommendationOverlay(
             )
         }
         recommendation.logo?.let { url ->
-            imageLoader.enqueue(
+            imageLoader.execute(
                 ImageRequest.Builder(context)
                     .data(url)
                     .size(512, 192)

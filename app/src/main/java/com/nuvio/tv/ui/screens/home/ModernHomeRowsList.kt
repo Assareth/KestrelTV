@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -165,7 +166,9 @@ internal fun ModernHomeRowsList(
     val verticalPrefetchImageLoader = context.imageLoader
     val latestCarouselRowsForImagePrefetch = rememberUpdatedState(carouselRows)
 
+    val adjacentAllowed = LocalUiEffectsPolicy.current.adjacentRowPrefetchAllowed
     LaunchedEffect(
+        adjacentAllowed,
         verticalPrefetchImageLoader,
         verticalRowListState,
         density,
@@ -176,6 +179,7 @@ internal fun ModernHomeRowsList(
         landscapeCatalogCardWidth,
         landscapeCatalogCardHeight
     ) {
+        if (!adjacentAllowed) return@LaunchedEffect
         val prefetchAheadRows = 1
         val prefetchItemsPerRow = 1
         snapshotFlow {
@@ -183,13 +187,14 @@ internal fun ModernHomeRowsList(
         }
             .distinctUntilChanged()
             .debounce(240L) // VERTICAL_PREFETCH_DEBOUNCE_MS
-            .collect { lastVisibleRowIndex ->
+            .collectLatest { lastVisibleRowIndex ->
                 withContext(Dispatchers.IO) {
                     for (rowOffset in 1..prefetchAheadRows) {
                         val row = latestCarouselRowsForImagePrefetch.value.list
                             .getOrNull(lastVisibleRowIndex + rowOffset) ?: continue
                         for (i in 0 until minOf(prefetchItemsPerRow, row.items.list.size)) {
                             val item = row.items.list[i]
+                            if (item.payload is ModernPayload.ContinueWatching) continue
                             val url = item.imageUrl ?: continue
                             val metrics = item.catalogCardRequestMetrics(
                                 useLandscapePosters = useLandscapePosters,
@@ -204,7 +209,7 @@ internal fun ModernHomeRowsList(
                             if (wPx <= 0 || hPx <= 0) continue
                             val cacheKey = "${url}_${wPx}x${hPx}"
                             if (verticalPrefetchImageLoader.memoryCache?.get(MemoryCache.Key(cacheKey)) != null) continue
-                            verticalPrefetchImageLoader.enqueue(
+                            verticalPrefetchImageLoader.execute(
                                 ImageRequest.Builder(context)
                                     .data(url)
                                     .memoryCacheKey(cacheKey)
