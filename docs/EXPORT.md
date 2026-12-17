@@ -18,12 +18,14 @@ python -B tools/export.py 939c4cdc331d08bf226bc78af30db5697d37845e staging-sorge
 Il secondo argomento deve essere una directory inesistente. Usare percorsi assoluti o
 relativi senza `..`. I blob provengono dal commit indicato, non da indice, checkout o HEAD.
 La selezione sorgenti deve coincidere con quella di BASE in tools/export.py. Gli unici extra
-sono le copie locali verificate di questo documento, bootstrap.py e upstream.sha256, e le
-regole di esclusione generate. Per cambiare BASE esaminare prima il diff completo e l'inventario
+sono le copie locali verificate di questo documento, NOTICE.md, licenses/, bootstrap.py,
+upstream.sha256 e le regole di esclusione generate.
+Per cambiare BASE esaminare prima il diff completo e l'inventario
 del nuovo commit, ripetere audit dati personali/segreti, asset e licenze, verificare nuove
 estensioni e dipendenze; aggiornare BASE in un commit strumenti separato. Per modifiche al kit
-revisionare i tre file e aggiornare i digest KIT (SHA-256 con LF) nello strumento, che non è
-parte del kit. Non generare automaticamente nuovi pin dal candidato. Il digest del manifest
+revisionare tutti questi file e aggiornare i digest KIT (SHA-256 con LF) nello strumento, che non è
+parte del kit. Il bootstrap viene eseguito ed esportato dagli stessi byte LF verificati.
+Non generare automaticamente nuovi pin dal candidato. Il digest del manifest
 è anche fissato in bootstrap.py. Verificare sempre gli strumenti da una fonte indipendente.
 
 Solo nella copia viene svuotata la costante fallback YouTube: senza chiave ricavata dalla
@@ -53,11 +55,26 @@ la copia parziale e ripartire in una nuova directory. Non distribuire la copia d
 I controlli filesystem non proteggono da scrittori concorrenti. Non eseguire gli input
 senza review separata: gli hash non attestano sicurezza, ricostruibilità o diritti.
 
+## Prova di integrazione dal checkout strumenti
+
+Usare una cartella temporanea privata nuova, senza oggetti condivisi. Esempio Bash:
+
+```sh
+tmp=$(mktemp -d) || exit 1
+GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --no-checkout --depth 1 --branch 1.1.1 https://github.com/NuvioMedia/NuvioTV.git "$tmp/public" || exit 1
+NUVIO_PUBLIC_CLONE="$tmp/public" python -B tools/test_export.py -v
+```
+
+Su Git Bash convertire il percorso con `cygpath -w`. Il test controlla origin, HEAD
+e tag e avvia il bootstrap esportato con Python isolato, prima apply poi check.
+Senza variabile il test con clone pubblico viene saltato; gli altri sono offline.
+
 ## Prima di un eventuale rilascio
 
 Riesaminare lo snapshot completo con scansione indipendente di segreti e dati personali;
 il pin limita le variazioni, non certifica l'assenza di dati sensibili. Documentare modifiche
-e date Kestrel. Verificare loghi, notice Apache e OFL mancanti, sorgenti corrispondenti e
-build native (in particolare MPEG-H, Media3, FFmpeg e Nextlib). Verificare separatamente
+e date Kestrel. Vedere [inventario e blocchi APK](../NOTICE.md). Verificare diritti grafici,
+notice residue, sorgenti corrispondenti e build native (in particolare MPEG-H, Media3, FFmpeg e Nextlib).
+Verificare separatamente
 Gradle (wrapper upstream diverso dalla distribuzione configurata 8.13), checksum distribuzione,
 Maven/JitPack, SDK/NDK e test. Nessuna validazione APK o approvazione alla distribuzione.

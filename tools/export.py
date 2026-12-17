@@ -3,14 +3,21 @@ import argparse
 import hashlib
 import io
 import re
+from importlib.abc import InspectLoader
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
-from types import ModuleType
 
 ROOT = Path(__file__).absolute().parent.parent
 BASE = '939c4cdc331d08bf226bc78af30db5697d37845e'
 KIT = {
     'tools/bootstrap.py': '7fbce264d551cba0a4cff16244fa7502c6e04b11d416cb565252c0dc820f7ec1',
-    'docs/EXPORT.md': 'e7c4f589dc45af5cde0808f908b3b4381ce3fa589d99f486d1e19d9a2fed67b0',
+    'docs/EXPORT.md': '93adbb1b5b8c574d78ed5747785bafa41c462bcabad65fb4002f785ff3f58895',
+    'NOTICE.md': 'e247dbdd5f2d4972e71df5c064cbca56182125c9fa25cb58a4f2812ead733ec8',
+    'licenses/Apache-2.0.txt': 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
+    'licenses/DM-Sans-OFL.txt': '7ec15e79c59bc14b86436a17e5eb7926b46cbcaeb08e1a7e6c110b415e6eb2a2',
+    'licenses/Open-Sans-OFL.txt': 'fbbbcfef55318de350562559b671360de6d597112ecc5c73881b05092db89602',
+    'licenses/Just-Player.txt': '6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e',
+    'licenses/libdovi-MIT.txt': 'f35d4515dd8d81c7996af2b20e9605561d1af0c21bc12ba7cc4fa4c60aed2178',
     'tools/upstream.sha256': '5f3375f5bdc95a9566e5d52ec159b58798946e9d03af6a6b85120e1c352a0c38',
 }
 FILES = {
@@ -60,9 +67,22 @@ def verified(name, path):
 BOOTSTRAP = 'tools/bootstrap.py'
 # Never resolve a module or cached bytecode by name. Export the same verified bytes.
 bootstrap_bytes = verified(BOOTSTRAP, ROOT / BOOTSTRAP)
-bootstrap = ModuleType('bootstrap')
-bootstrap.__file__ = str(ROOT / BOOTSTRAP)
-exec(compile(bootstrap_bytes, bootstrap.__file__, 'exec'), vars(bootstrap))
+
+
+class VerifiedBootstrapLoader(InspectLoader):
+    def get_source(self, fullname):
+        return bootstrap_bytes.decode('utf-8')
+
+    def get_code(self, fullname):
+        return self.source_to_code(bootstrap_bytes, str(ROOT / BOOTSTRAP))
+
+
+loader = VerifiedBootstrapLoader()
+spec = spec_from_file_location('bootstrap', ROOT / BOOTSTRAP, loader=loader)
+if spec is None:
+    raise ImportError('missing bootstrap spec')
+bootstrap = module_from_spec(spec)
+loader.exec_module(bootstrap)
 
 
 def selected(commit):

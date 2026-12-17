@@ -1,3 +1,4 @@
+import hashlib
 import os
 import shutil
 import subprocess
@@ -28,6 +29,8 @@ class ExportTest(unittest.TestCase):
     def test_exported_cli_public_clone(self):
         repo = Path(os.environ['NUVIO_PUBLIC_CLONE']).resolve()
         self.assertNotEqual(repo, export.ROOT.resolve())
+        self.assertTrue((repo / '.git').is_dir())
+        self.assertFalse((repo / '.git/objects/info/alternates').exists())
         self.assertEqual(release.git(repo, 'remote', 'get-url', 'origin').strip(),
                          b'https://github.com/NuvioMedia/NuvioTV.git')
         for ref in ('HEAD', 'refs/tags/1.1.1^{commit}'):
@@ -40,6 +43,18 @@ class ExportTest(unittest.TestCase):
                 result = subprocess.run([sys.executable, '-I', 'tools/bootstrap.py', *args],
                                         cwd=root, check=True, capture_output=True)
                 self.assertEqual(result.stdout.strip(), b'18 dependencies verified')
+
+    def test_notice_pins_reject_tampering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / 'changed'
+            bad.write_bytes(b'changed')
+            for name in ('NOTICE.md', 'licenses/Apache-2.0.txt', 'licenses/DM-Sans-OFL.txt',
+                         'licenses/Open-Sans-OFL.txt', 'licenses/libdovi-MIT.txt',
+                         'licenses/Just-Player.txt'):
+                with self.subTest(name=name):
+                    self.assertIn(name, export.KIT)
+                    with self.assertRaises(ValueError):
+                        export.verified(name, bad)
 
     def test_bad_paths(self):
         for path in ('../escape', 'a//b', '/absolute', 'a\\b', 'C:foo', 'a/CON.txt', '.git/config', 'a.', 'a/b ', 'a/./b'):
@@ -74,9 +89,11 @@ class ExportTest(unittest.TestCase):
                 release.guard(link / 'file')
 
     def test_snapshot_and_offline_bootstrap(self):
-        with tempfile.TemporaryDirectory(dir='.') as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).absolute() / 'snapshot'
             export.snapshot(export.BASE, root)
+            for name, digest in export.KIT.items():
+                self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), digest)
             names = {path.relative_to(root).as_posix() for path in root.rglob('*')}
             self.assertTrue({'LICENSE', 'ffmpeg-decoder-downmix/NOTICE.md',
                              'scripts/branding/licenses/Inter-OFL.txt'} <= names)
