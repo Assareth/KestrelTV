@@ -116,14 +116,25 @@ val useLocalFfmpegDecoder = truthy(
         ?: env("USE_LOCAL_FFMPEG_DECODER")
         ?: localProperties.getProperty("USE_LOCAL_FFMPEG_DECODER")
 )
-val releaseStoreFilePath = env("NUVIO_RELEASE_STORE_FILE")
-    ?: localProperties.getProperty("NUVIO_RELEASE_STORE_FILE")
-val releaseKeyAliasValue = env("NUVIO_RELEASE_KEY_ALIAS")
-    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_ALIAS", "nuviotv")
-val releaseKeyPasswordValue = env("NUVIO_RELEASE_KEY_PASSWORD")
-    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_PASSWORD", "815787")
-val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")
-    ?: localProperties.getProperty("NUVIO_RELEASE_STORE_PASSWORD", "815787")
+fun secureSigningProperty(name: String): String? =
+    if (useDebugReleaseSigning) null else env(name)?.takeIf { it.isNotBlank() }
+
+val kestrelReleaseStoreFilePath = secureSigningProperty("KESTREL_RELEASE_STORE_FILE")
+val kestrelReleaseKeyAliasValue = secureSigningProperty("KESTREL_RELEASE_KEY_ALIAS")
+val kestrelReleaseKeyPasswordValue = secureSigningProperty("KESTREL_RELEASE_KEY_PASSWORD")
+val kestrelReleaseStorePasswordValue = secureSigningProperty("KESTREL_RELEASE_STORE_PASSWORD")
+val kestrelReleaseStoreFile = kestrelReleaseStoreFilePath?.let(rootProject::file)
+val kestrelReleaseSigningMissing = buildList {
+    if (kestrelReleaseStoreFile == null) {
+        add("KESTREL_RELEASE_STORE_FILE")
+    } else if (!kestrelReleaseStoreFile.isFile || !kestrelReleaseStoreFile.canRead()) {
+        add("KESTREL_RELEASE_STORE_FILE (not a readable regular file)")
+    }
+    if (kestrelReleaseKeyAliasValue == null) add("KESTREL_RELEASE_KEY_ALIAS")
+    if (kestrelReleaseKeyPasswordValue == null) add("KESTREL_RELEASE_KEY_PASSWORD")
+    if (kestrelReleaseStorePasswordValue == null) add("KESTREL_RELEASE_STORE_PASSWORD")
+}
+val kestrelReleaseSigningConfigured = kestrelReleaseSigningMissing.isEmpty()
 
 // In-app updater channel isolation: only the KestrelTV fork is allowed, and updates stay fail-closed until an
 // authorized channel and a production signer digest are explicitly configured (see docs/UPDATER.md).
@@ -232,16 +243,18 @@ android {
 
     signingConfigs {
         create("release") {
-            keyAlias = releaseKeyAliasValue
-            keyPassword = releaseKeyPasswordValue
-            storeFile = releaseStoreFilePath?.let(::file) ?: file("../nuviotv.jks")
-            storePassword = releaseStorePasswordValue
+            if (kestrelReleaseSigningConfigured) {
+                storeFile = kestrelReleaseStoreFile!!
+                keyAlias = kestrelReleaseKeyAliasValue!!
+                keyPassword = kestrelReleaseKeyPasswordValue!!
+                storePassword = kestrelReleaseStorePasswordValue!!
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("debug")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
@@ -403,6 +416,36 @@ afterEvaluate {
         if (name.endsWith("AndroidTest")) {
             keepRulesConfigurations.add("-keep class j\$.** { *; }")
         }
+    }
+    // Never emit an unsigned or fallback-signed production release: fail clearly at signing verification time
+    // only, so debug builds and non-signing tasks keep working without release secrets.
+    val missing = kestrelReleaseSigningMissing.joinToString(", ")
+    val requireReleaseSigning = !useDebugReleaseSigning && !kestrelReleaseSigningConfigured
+    val verifyKestrelReleaseSigning = tasks.register("verifyKestrelReleaseSigning") {
+        description = "Verifies that KestrelTV production release signing is configured or explicitly using debug QA signing."
+        doLast {
+            if (requireReleaseSigning) {
+                throw GradleException(
+                    "KestrelTV production release signing is not configured. Provide all required values as " +
+                        "environment variables: $missing. " +
+                        "For an explicit QA release signed with the Android debug key, set CI_USE_DEBUG_SIGNING=true " +
+                        "(in-app updates stay disabled)."
+                )
+            }
+        }
+    }
+    tasks.matching { task ->
+        val name = task.name
+        val isProductionRelease = name.contains("Release") && !name.contains("Benchmark")
+        isProductionRelease && (
+            name.startsWith("validateSigning") ||
+                name.startsWith("package") ||
+                name.startsWith("bundle") ||
+                name.startsWith("sign") ||
+                (name.startsWith("write") && name.contains("SigningConfigVersions"))
+            )
+    }.configureEach {
+        dependsOn(verifyKestrelReleaseSigning)
     }
 }
 
