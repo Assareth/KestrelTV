@@ -1,12 +1,46 @@
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import bootstrap as release
 import export
+
+release = export.bootstrap
 
 
 class ExportTest(unittest.TestCase):
+    def test_reject_bootstrap_before_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / 'tools'
+            tools.mkdir()
+            shutil.copy(export.__file__, tools)
+            (tools / 'bootstrap.py').write_text("open('executed', 'w').close()")
+            result = subprocess.run([sys.executable, '-B', 'tools/export.py', '--help'],
+                                    cwd=tmp, capture_output=True)
+            self.assertFalse((Path(tmp) / 'executed').exists())
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b'unreviewed kit', result.stderr)
+
+    @unittest.skipUnless(os.getenv('NUVIO_PUBLIC_CLONE'), 'requires independent public clone')
+    def test_exported_cli_public_clone(self):
+        repo = Path(os.environ['NUVIO_PUBLIC_CLONE']).resolve()
+        self.assertNotEqual(repo, export.ROOT.resolve())
+        self.assertEqual(release.git(repo, 'remote', 'get-url', 'origin').strip(),
+                         b'https://github.com/NuvioMedia/NuvioTV.git')
+        for ref in ('HEAD', 'refs/tags/1.1.1^{commit}'):
+            self.assertEqual(release.git(repo, 'rev-parse', ref).strip(),
+                             b'4cb3e3492a1e17a911702e74926bedecd593edea')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'snapshot'
+            export.snapshot(export.BASE, root)
+            for args in (['--apply', '--repo', repo], ['--check']):
+                result = subprocess.run([sys.executable, '-I', 'tools/bootstrap.py', *args],
+                                        cwd=root, check=True, capture_output=True)
+                self.assertEqual(result.stdout.strip(), b'18 dependencies verified')
+
     def test_bad_paths(self):
         for path in ('../escape', 'a//b', '/absolute', 'a\\b', 'C:foo', 'a/CON.txt', '.git/config', 'a.', 'a/b ', 'a/./b'):
             with self.subTest(path=path), self.assertRaises(ValueError):
@@ -21,7 +55,6 @@ class ExportTest(unittest.TestCase):
             release.tree(Path.cwd(), 'HEAD')
 
     def test_no_implicit_parent_repo(self):
-        import subprocess
         with tempfile.TemporaryDirectory(dir='.') as tmp, self.assertRaises(subprocess.CalledProcessError):
             release.tree(Path(tmp), export.BASE)
 

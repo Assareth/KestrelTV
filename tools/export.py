@@ -4,8 +4,7 @@ import hashlib
 import io
 import re
 from pathlib import Path
-
-from bootstrap import create, git, guard, safe_name, tree
+from types import ModuleType
 
 ROOT = Path(__file__).absolute().parent.parent
 BASE = '939c4cdc331d08bf226bc78af30db5697d37845e'
@@ -51,15 +50,30 @@ __pycache__/
 '''
 
 
+def verified(name, path):
+    data = path.read_bytes().replace(b'\r\n', b'\n')
+    if hashlib.sha256(data).hexdigest() != KIT[name]:
+        raise ValueError(f'unreviewed kit: {name}')
+    return data
+
+
+BOOTSTRAP = 'tools/bootstrap.py'
+# Never resolve a module or cached bytecode by name. Export the same verified bytes.
+bootstrap_bytes = verified(BOOTSTRAP, ROOT / BOOTSTRAP)
+bootstrap = ModuleType('bootstrap')
+bootstrap.__file__ = str(ROOT / BOOTSTRAP)
+exec(compile(bootstrap_bytes, bootstrap.__file__, 'exec'), vars(bootstrap))
+
+
 def selected(commit):
     result = {}
-    for name, entry in tree(ROOT, commit).items():
+    for name, entry in bootstrap.tree(ROOT, commit).items():
         if name == 'libmpv-android' and entry[0] == '160000':
             continue
         if entry[0] not in ('100644', '100755'):
             raise ValueError('link or unsupported mode')
         if name in FILES or (name.startswith(ROOTS) and name.endswith(SUFFIXES)):
-            safe_name(name)
+            bootstrap.safe_name(name)
             result[name] = entry
     if not FILES.issubset(result) or len({n.lower() for n in result}) != len(result):
         raise ValueError('incomplete or ambiguous input')
@@ -71,7 +85,7 @@ def sources(commit):
     if entries != selected(BASE):
         raise ValueError('source changes require review')
     request = ''.join(oid + '\n' for _, oid in entries.values()).encode()
-    stream = io.BytesIO(git(ROOT, 'cat-file', '--batch', data=request))
+    stream = io.BytesIO(bootstrap.git(ROOT, 'cat-file', '--batch', data=request))
     output = {}
     replacements = 0
     for name, (_, oid) in entries.items():
@@ -90,24 +104,22 @@ def sources(commit):
         output[name] = data
     if replacements != 1:
         raise ValueError('unexpected fallback declaration')
-    for name, digest in KIT.items():
-        data = guard(ROOT / name).read_bytes().replace(b'\r\n', b'\n')
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError('unreviewed kit')
-        output[name] = data
+    for name in KIT:
+        path = bootstrap.guard(ROOT / name)
+        output[name] = bootstrap_bytes if name == BOOTSTRAP else verified(name, path)
     output['.gitignore'] = IGNORE
     return output
 
 
 def snapshot(commit, destination):
-    destination = guard(destination)
+    destination = bootstrap.guard(destination)
     if destination.exists():
         raise FileExistsError(destination)
     contents = sources(commit)
     destination.mkdir(mode=0o700)
     for name, data in contents.items():
         path = destination / name
-        create(path, data)
+        bootstrap.create(path, data)
         if name in ('gradlew', 'ffmpeg-decoder-downmix/src/main/jni/build_ffmpeg.sh'):
             path.chmod(0o755)
     print(f'{len(contents)} files exported from {commit}')
