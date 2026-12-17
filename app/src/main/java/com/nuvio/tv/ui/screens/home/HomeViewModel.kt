@@ -348,6 +348,11 @@ class HomeViewModel @Inject constructor(
         get() = trailerPreviewAudioUrlsState
 
     init {
+        viewModelScope.launch {
+            performanceRuntime.effectivePolicy.map { it.trailer.autoTrailerAllowed }
+                .distinctUntilChanged()
+                .collect { if (!it) cancelTrailerPreviewRequests() }
+        }
         // Accumulates individual watched status changes and flushes them as a single
         // update after 150ms of inactivity, preventing N separate recompositions.
         viewModelScope.launch {

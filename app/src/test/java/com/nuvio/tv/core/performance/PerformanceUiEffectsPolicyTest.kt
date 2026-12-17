@@ -6,6 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PerformanceUiEffectsPolicyTest {
+    @Test
+    fun `late trailer sources require the same active request even after policy recovery`() {
+        val enabled = UiEffectsPolicy.Unrestricted
+        assertTrue(enabled.acceptsTrailerPreview(true, "a", "a", 1, 1))
+        assertFalse(enabled.acceptsTrailerPreview(false, "a", "a", 1, 1))
+        assertFalse(enabled.copy(autoTrailerAllowed = false).acceptsTrailerPreview(true, "a", "a", 1, 1))
+        assertFalse(enabled.acceptsTrailerPreview(true, "a", null, 1, 2))
+        assertFalse(enabled.acceptsTrailerPreview(true, "a", "b", 1, 1))
+        assertFalse(enabled.acceptsTrailerPreview(true, "a", "a", 1, 2))
+    }
+
     private val mib = 1024L * 1024L
     private val gib = 1024L * mib
 

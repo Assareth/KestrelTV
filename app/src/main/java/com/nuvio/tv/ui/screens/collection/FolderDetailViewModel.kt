@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.core.performance.toUiEffectsPolicy
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -189,6 +191,23 @@ class FolderDetailViewModel @Inject constructor(
     val tabFocusStates: StateFlow<Map<Int, FolderDetailGridFocusState>> = _tabFocusStates.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            performanceRuntime.effectivePolicy.map { it.trailer.autoTrailerAllowed }
+                .distinctUntilChanged()
+                .collect { if (!it) cancelTrailerPreviewRequests() }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.focusedPosterBackdropTrailerEnabled.collect { preference ->
+                val enabled = preference && AppFeaturePolicy.inAppTrailerPlaybackEnabled
+                if (!enabled) cancelTrailerPreviewRequests()
+                _uiState.update { state ->
+                    state.copy(
+                        focusedPosterBackdropTrailerEnabled = enabled,
+                        followLayoutHomeState = state.followLayoutHomeState?.copy(focusedPosterBackdropTrailerEnabled = enabled)
+                    )
+                }
+            }
+        }
         posterOptions.bind(viewModelScope)
         loadFolder()
         observeWatchedStatusCombined()
@@ -262,7 +281,6 @@ class FolderDetailViewModel @Inject constructor(
             val modernFullScreenBackdrop = layoutPreferenceDataStore.modernHeroFullScreenBackdropEnabled.first()
             val focusedPosterBackdropExpandEnabled = layoutPreferenceDataStore.focusedPosterBackdropExpandEnabled.first()
             val focusedPosterBackdropExpandDelaySeconds = layoutPreferenceDataStore.focusedPosterBackdropExpandDelaySeconds.first()
-            val focusedPosterBackdropTrailerEnabled = layoutPreferenceDataStore.focusedPosterBackdropTrailerEnabled.first()
             val focusedPosterBackdropTrailerMuted = layoutPreferenceDataStore.focusedPosterBackdropTrailerMuted.first()
             val focusedPosterBackdropTrailerPlaybackTarget =
                 layoutPreferenceDataStore.focusedPosterBackdropTrailerPlaybackTarget.first()
@@ -361,8 +379,6 @@ class FolderDetailViewModel @Inject constructor(
                     modernHeroFullScreenBackdropEnabled = modernFullScreenBackdrop,
                     focusedPosterBackdropExpandEnabled = focusedPosterBackdropExpandEnabled,
                     focusedPosterBackdropExpandDelaySeconds = focusedPosterBackdropExpandDelaySeconds,
-                    focusedPosterBackdropTrailerEnabled = focusedPosterBackdropTrailerEnabled &&
-                        AppFeaturePolicy.inAppTrailerPlaybackEnabled,
                     focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
                     focusedPosterBackdropTrailerPlaybackTarget = focusedPosterBackdropTrailerPlaybackTarget,
                     classicFocusGradientEnabled = classicFocusGradientEnabled && homeLayout == HomeLayout.CLASSIC,
@@ -1229,6 +1245,13 @@ class FolderDetailViewModel @Inject constructor(
     }
 
     fun onItemFocused(item: MetaPreview) {
+        // Classic uses enrichment for its fallback; only a fresh, allowed focus may arm it.
+        val state = _uiState.value
+        if (state.homeLayout == HomeLayout.CLASSIC && state.focusedPosterBackdropTrailerEnabled &&
+            performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed
+        ) {
+            activeTrailerPreviewItemId = item.id
+        }
         // Clear enriching for previous item immediately.
         if (_enrichingItemId.value != null && _enrichingItemId.value != item.id) {
             _enrichingItemId.value = null
@@ -1351,12 +1374,12 @@ class FolderDetailViewModel @Inject constructor(
             // If the trailer pipeline already ran for this item without a hit and
             // enrichment just brought localized YT ids, retry now using them as
             // fallback. Mirrors the behaviour in HomeViewModelPresentationPipeline.
-            if (enrichment != null) {
+            if (enrichment != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 val ytFallback = enrichment.trailers.mapNotNull { it.ytId }.firstOrNull()
-                if (ytFallback != null && !_trailerPreviewUrls.value.containsKey(item.id)) {
+                if (ytFallback != null && activeTrailerPreviewItemId == item.id && !_trailerPreviewUrls.value.containsKey(item.id)) {
                     trailerPreviewNegativeCache.remove(item.id)
                     trailerPreviewLoadingIds.remove(item.id)
-                    if (activeTrailerPreviewItemId == item.id) trailerPreviewRequestVersion++
+                    trailerPreviewRequestVersion++
                     val refreshedItem = _uiState.value.tabs
                         .firstNotNullOfOrNull { tab ->
                             tab.catalogRow?.items?.firstOrNull { it.id == item.id }
@@ -1452,7 +1475,7 @@ class FolderDetailViewModel @Inject constructor(
         fallbackYtId: String? = null
     ) {
         if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
-        if (!performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed) return
+        if (!performanceRuntime.effectivePolicy.value.toUiEffectsPolicy().autoTrailerEnabled(_uiState.value.focusedPosterBackdropTrailerEnabled)) return
         if (activeTrailerPreviewItemId != itemId) {
             activeTrailerPreviewItemId = itemId
             trailerPreviewRequestVersion++
@@ -1462,6 +1485,10 @@ class FolderDetailViewModel @Inject constructor(
         if (!trailerPreviewLoadingIds.add(itemId)) return
 
         val requestVersion = trailerPreviewRequestVersion
+        fun acceptsResult() = performanceRuntime.effectivePolicy.value.toUiEffectsPolicy().acceptsTrailerPreview(
+            _uiState.value.focusedPosterBackdropTrailerEnabled, itemId, activeTrailerPreviewItemId,
+            requestVersion, trailerPreviewRequestVersion
+        )
         // Only the focused item's lookup is kept. Scrolling through a row used to start a
         // full YouTube extraction for every poster it passed, all running at once.
         trailerPreviewJob?.cancel()
@@ -1469,9 +1496,10 @@ class FolderDetailViewModel @Inject constructor(
             try {
                 // Wait for focus to settle before hitting the network, as the home screen does.
                 delay(TRAILER_PREVIEW_DEBOUNCE_MS)
-                if (trailerPreviewRequestVersion != requestVersion) return@launch
+                if (!acceptsResult()) return@launch
 
                 val tmdbId = runCatching { tmdbService.ensureTmdbId(itemId, apiType) }.getOrNull()
+                ensureActive()
                 val trailerSource = trailerService.getTrailerPlaybackSource(
                     title = title,
                     year = extractYear(releaseInfo),
@@ -1479,9 +1507,7 @@ class FolderDetailViewModel @Inject constructor(
                     type = apiType
                 )
 
-                val isLatestFocusedItem =
-                    activeTrailerPreviewItemId == itemId && trailerPreviewRequestVersion == requestVersion
-                if (!isLatestFocusedItem) return@launch
+                if (!acceptsResult()) return@launch
 
                 // Prefer the localized YT id provided by the caller (typically TMDB
                 // enrichment trailers in the user locale) when the direct TMDB videos
@@ -1497,6 +1523,8 @@ class FolderDetailViewModel @Inject constructor(
                     trailerSource
                 }
 
+                ensureActive()
+                if (!acceptsResult()) return@launch
                 if (resolvedSource?.videoUrl.isNullOrBlank()) {
                     // While YouTube is rate limiting, a miss isn't remembered, so the
                     // trailer comes back on a later focus once the pause is over.

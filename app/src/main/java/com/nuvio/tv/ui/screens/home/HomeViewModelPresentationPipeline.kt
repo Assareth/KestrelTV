@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.performance.toUiEffectsPolicy
+import kotlinx.coroutines.ensureActive
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.viewModelScope
@@ -422,7 +424,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
     fallbackYtId: String? = null
 ) {
     if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
-    if (!performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed) return
+    if (!performanceRuntime.effectivePolicy.value.toUiEffectsPolicy().autoTrailerEnabled(_uiState.value.focusedPosterBackdropTrailerEnabled)) return
     if (startupGracePeriodActive) return
     if (ServerItemRef.isServerId(itemId)) return
 
@@ -433,6 +435,10 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
     activeTrailerPreviewItemId = itemId
     trailerPreviewRequestVersion++
     val requestVersion = trailerPreviewRequestVersion
+    fun acceptsResult() = performanceRuntime.effectivePolicy.value.toUiEffectsPolicy().acceptsTrailerPreview(
+        _uiState.value.focusedPosterBackdropTrailerEnabled, itemId, activeTrailerPreviewItemId,
+        requestVersion, trailerPreviewRequestVersion
+    )
 
     if (trailerPreviewNegativeCache.contains(itemId)) return
     if (trailerPreviewUrlsState.containsKey(itemId)) return
@@ -445,7 +451,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
             delay(180)
 
             // Only the LATEST request proceeds — all earlier ones are stale
-            if (trailerPreviewRequestVersion != requestVersion) {
+            if (!acceptsResult()) {
                 return@launch
             }
 
@@ -455,6 +461,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
                 null
             }
 
+            ensureActive()
             val trailerSource = trailerService.getTrailerPlaybackSource(
                 title = title,
                 year = extractYear(releaseInfo),
@@ -463,6 +470,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
             )
 
             withContext(Dispatchers.Main) {
+                if (!acceptsResult()) return@withContext
                 if (trailerSource?.videoUrl.isNullOrBlank()) {
                     val fallbackSource = resolvedFallbackYtId?.let { ytId ->
                         trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
@@ -471,6 +479,8 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
                             year = extractYear(releaseInfo)
                         )
                     }
+                    ensureActive()
+                    if (!acceptsResult()) return@withContext
                     if (fallbackSource?.videoUrl != null) {
                         if (trailerPreviewUrlsState[itemId] != fallbackSource.videoUrl) {
                             trailerPreviewUrlsState[itemId] = fallbackSource.videoUrl

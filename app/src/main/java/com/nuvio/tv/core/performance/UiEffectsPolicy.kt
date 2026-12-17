@@ -28,6 +28,14 @@ data class UiEffectsPolicy(
 
     fun autoTrailerEnabled(preference: Boolean): Boolean = preference && autoTrailerAllowed
 
+    fun acceptsTrailerPreview(
+        preference: Boolean,
+        itemId: String,
+        activeItemId: String?,
+        requestVersion: Long,
+        activeVersion: Long,
+    ): Boolean = autoTrailerEnabled(preference) && itemId == activeItemId && requestVersion == activeVersion
+
     fun effectiveBlurEnabled(
         preference: Boolean,
         platformSupported: Boolean,
