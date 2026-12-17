@@ -99,7 +99,7 @@ val sentryOrg = providers.environmentVariable("SENTRY_ORG").orNull?.trim()?.take
     ?: resolveProperty(devProperties, localProperties, "SENTRY_ORG").takeIf { it.isNotBlank() }
 val sentryProject = providers.environmentVariable("SENTRY_PROJECT").orNull?.trim()?.takeIf { it.isNotBlank() }
     ?: resolveProperty(devProperties, localProperties, "SENTRY_PROJECT").takeIf { it.isNotBlank() }
-val sentryMappingUploadEnabled = sentryAuthToken != null && sentryOrg != null && sentryProject != null
+
 
 fun env(name: String): String? = providers.environmentVariable(name).orNull
 
@@ -111,6 +111,8 @@ fun truthy(value: String?): Boolean {
 
 val buildingAppBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
+val sentryMappingUploadEnabled = !useDebugReleaseSigning && env("KESTREL_SENTRY_UPLOAD") == "true" &&
+    sentryAuthToken != null && sentryOrg != null && sentryProject != null
 val useLocalFfmpegDecoder = truthy(
     providers.gradleProperty("useLocalFfmpegDecoder").orNull
         ?: env("USE_LOCAL_FFMPEG_DECODER")
@@ -434,18 +436,22 @@ afterEvaluate {
             }
         }
     }
-    tasks.matching { task ->
-        val name = task.name
-        val isProductionRelease = name.contains("Release") && !name.contains("Benchmark")
-        isProductionRelease && (
-            name.startsWith("validateSigning") ||
-                name.startsWith("package") ||
-                name.startsWith("bundle") ||
-                name.startsWith("sign") ||
-                (name.startsWith("write") && name.contains("SigningConfigVersions"))
-            )
-    }.configureEach {
+    // AGP also uses package/bundle prefixes for resources and class jars.
+    val releaseArtifactTasks = setOf("FullRelease", "PlaystoreRelease").flatMap { variant ->
+        listOf(
+            "validateSigning$variant", "package$variant", "package${variant}UniversalApk",
+            "package${variant}Bundle", "sign${variant}Bundle", "bundle$variant"
+        )
+    }.toSet()
+    tasks.matching { it.name in releaseArtifactTasks }.configureEach {
         dependsOn(verifyKestrelReleaseSigning)
+        // Excluding the verifier with -x must not make AGP emit an unsigned artifact.
+        if (requireReleaseSigning) {
+            doFirst { throw GradleException("Missing KestrelTV release signing: $missing") }
+        }
+    }
+    if (!sentryMappingUploadEnabled) {
+        tasks.matching { it.name.startsWith("uploadSentry") }.configureEach { enabled = false }
     }
 }
 
