@@ -49,8 +49,20 @@ data class PostPlayRecommendationUiState(
     val countdownSeconds: Int? = null,
     val isTrailerPlaying: Boolean = false,
     val hasAutoPlayedTrailer: Boolean = false,
+    val manualTrailer: Boolean = false,
+    val autoTrailerSuppressed: Boolean = false,
     val mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER
 ) {
+    internal fun applyTrailerPolicy(allowed: Boolean): PostPlayRecommendationUiState =
+        if (allowed || !isVisible) this else copy(
+            countdownSeconds = null,
+            isTrailerPlaying = isTrailerPlaying && manualTrailer,
+            autoTrailerSuppressed = true
+        )
+
+    internal fun canStartTrailer(manual: Boolean, autoAllowed: Boolean): Boolean =
+        !isTrailerPlaying && (manual || (autoAllowed && !autoTrailerSuppressed && !hasAutoPlayedTrailer))
+
     val canNavigatePrevious: Boolean
         get() = !isChangingRecommendation && recommendationIndex > 0
 

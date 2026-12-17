@@ -14,6 +14,28 @@ import org.junit.Test
 
 class PostPlayRecommendationStateTest {
     @Test
+    fun `downgrade clears countdown without consuming player return or restarting on recovery`() {
+        val countdown = PostPlayRecommendationUiState(isVisible = true, countdownSeconds = 3)
+        val blocked = countdown.applyTrailerPolicy(false)
+        assertNull(blocked.countdownSeconds)
+        assertTrue(blocked.canReturnToPlayer)
+        assertTrue(blocked.blocksNaturalCompletion)
+        assertFalse(blocked.applyTrailerPolicy(true).canStartTrailer(manual = false, autoAllowed = true))
+        assertTrue(blocked.canStartTrailer(manual = true, autoAllowed = false))
+        assertTrue(countdown.canStartTrailer(manual = false, autoAllowed = true))
+    }
+
+    @Test
+    fun `downgrade stops only automatic preview and does not restore released player`() {
+        val running = PostPlayRecommendationUiState(isVisible = true, isTrailerPlaying = true, hasAutoPlayedTrailer = true)
+        val stopped = running.applyTrailerPolicy(false)
+        assertFalse(stopped.isTrailerPlaying)
+        assertFalse(stopped.canReturnToPlayer)
+        assertTrue(running.copy(manualTrailer = true).applyTrailerPolicy(false).isTrailerPlaying)
+        assertFalse(running.canStartTrailer(manual = true, autoAllowed = false))
+    }
+
+    @Test
     fun `prefetches in final ten minutes`() {
         assertTrue(
             shouldPrefetchPostPlayRecommendation(

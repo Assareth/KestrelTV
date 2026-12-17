@@ -2,6 +2,8 @@ package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.core.performance.PerformanceRuntime
+import com.nuvio.tv.core.performance.toUiEffectsPolicy
 import com.nuvio.tv.core.player.TrailerPlayerPool
 import com.nuvio.tv.core.tmdb.TmdbMetadataService
 import com.nuvio.tv.core.tmdb.TmdbService
@@ -59,6 +61,7 @@ internal class PostPlayRecommendationController(
     private val watchProgressRepository: WatchProgressRepository,
     private val watchedSeriesStateHolder: WatchedSeriesStateHolder,
     private val trailerService: TrailerService,
+    private val performanceRuntime: PerformanceRuntime,
     private val trailerSettingsDataStore: TrailerSettingsDataStore,
     private val trailerPlayerPool: TrailerPlayerPool,
     private val scope: CoroutineScope
@@ -103,7 +106,7 @@ internal class PostPlayRecommendationController(
 
     private var recommendationJob: Job? = null
     private var recommendationSelectionJob: Job? = null
-    private var recommendationPrefetchJob: Job? = null
+    private var pendingSelectionIndex: Int? = null
     private var postEndCountdownJob: Job? = null
     private var returnToPlayerAnimationJob: Job? = null
     private var recommendationCandidates = emptyList<MetaPreview>()
@@ -117,7 +120,24 @@ internal class PostPlayRecommendationController(
     private var lastSnapshot: PlaybackSnapshot? = null
     private var lastPlaybackIdentity: PlaybackIdentity? = null
 
+    private val effects get() = performanceRuntime.effectivePolicy.value.toUiEffectsPolicy()
+    private val autoAllowed get() = effects.autoTrailerEnabled(autoPlayTrailerEnabled)
+
     init {
+        scope.launch {
+            performanceRuntime.effectivePolicy.collect { policy ->
+                val ui = policy.toUiEffectsPolicy()
+                if (!ui.recommendationPrefetchAllowed) cancelAdjacentCandidates()
+                if (!ui.autoTrailerAllowed) {
+                    postEndCountdownJob?.cancel()
+                    postEndCountdownJob = null
+                    val state = _uiState.value
+                    val next = state.applyTrailerPolicy(false)
+                    if (state.isTrailerPlaying && !next.isTrailerPlaying) trailerPlayerPool.stop()
+                    _uiState.value = next
+                }
+            }
+        }
         scope.launch {
             combine(
                 playbackController.uiState,
@@ -161,7 +181,7 @@ internal class PostPlayRecommendationController(
     }
 
     fun playTrailer() {
-        startTrailer()
+        startTrailer(manual = true)
     }
 
     fun onTrailerEnded() {
@@ -226,8 +246,7 @@ internal class PostPlayRecommendationController(
     private fun clearRecommendationPipeline() {
         recommendationSelectionJob?.cancel()
         recommendationSelectionJob = null
-        recommendationPrefetchJob?.cancel()
-        recommendationPrefetchJob = null
+        pendingSelectionIndex = null
         candidateResolutionJobs.values.forEach { it.cancel() }
         candidateResolutionJobs.clear()
         recommendationDetailJobs.values.forEach { it.cancel() }
@@ -314,7 +333,7 @@ internal class PostPlayRecommendationController(
         if (!state.isVisible) {
             val needsPostEndCountdown = snapshot.playbackEnded &&
                 recommendation.hasTrailer &&
-                autoPlayTrailerEnabled
+                autoAllowed && !state.autoTrailerSuppressed
             _uiState.update {
                 it.copy(
                     isVisible = true,
@@ -323,7 +342,7 @@ internal class PostPlayRecommendationController(
                     } else {
                         postPlayRecommendationCountdownSeconds(snapshot.positionMs, effectiveDuration)
                     }
-                )
+                ).applyTrailerPolicy(effects.autoTrailerAllowed)
             }
             state = _uiState.value
             if (needsPostEndCountdown) {
@@ -333,7 +352,7 @@ internal class PostPlayRecommendationController(
         }
 
         if (state.isTrailerPlaying || state.hasAutoPlayedTrailer || !recommendation.hasTrailer) return
-        if (!autoPlayTrailerEnabled) {
+        if (!autoAllowed || state.autoTrailerSuppressed) {
             if (state.countdownSeconds != null) {
                 _uiState.update { it.copy(countdownSeconds = null) }
             }
@@ -381,7 +400,7 @@ internal class PostPlayRecommendationController(
             autoPlayTrailerEnabled = postPlayTrailerPlaybackEnabled && runCatching {
                 trailerSettingsDataStore.settings.first().enabled
             }.getOrDefault(true)
-            candidates.indices.forEach(::startCandidateResolution)
+            if (effects.recommendationPrefetchAllowed) candidates.indices.forEach(::startCandidateResolution)
             val resolvedCandidate = awaitCandidateResolution(0)
             if (resolvedCandidate == null) {
                 clearRecommendationPipeline()
@@ -400,20 +419,29 @@ internal class PostPlayRecommendationController(
                 )
             }
             lastSnapshot?.let(::evaluate)
-            prefetchRecommendationDetails(preferences)
+            loadRecommendationDetails(0, resolvedCandidate, preferences)
+            if (effects.recommendationPrefetchAllowed) prefetchRecommendationDetails(preferences)
             recommendationJob = null
         }
     }
 
+    private fun cancelAdjacentCandidates() {
+        val selected = _uiState.value.recommendationIndex
+        for (index in recommendationCandidates.indices) {
+            if (index == selected || index == pendingSelectionIndex) continue
+            candidateResolutionJobs.remove(index)?.cancel()
+            recommendationDetailJobs.remove(index)?.cancel()
+        }
+    }
+
     private fun prefetchRecommendationDetails(preferences: RatingPreferences) {
-        recommendationPrefetchJob?.cancel()
-        recommendationPrefetchJob = scope.launch {
-            recommendationCandidates.indices.forEach { index ->
-                launch {
-                    val resolvedCandidate = awaitCandidateResolution(index) ?: return@launch
-                    cacheRecommendation(index, resolvedCandidate, preferences)
-                    loadRecommendationDetails(index, resolvedCandidate, preferences)
-                }
+        recommendationCandidates.indices.drop(1).forEach { index ->
+            val resolution = candidateResolutionJobs[index] ?: return@forEach
+            scope.launch {
+                val resolvedCandidate = resolution.await() ?: return@launch
+                if (!effects.recommendationPrefetchAllowed || candidateResolutionJobs[index] !== resolution) return@launch
+                cacheRecommendation(index, resolvedCandidate, preferences)
+                loadRecommendationDetails(index, resolvedCandidate, preferences)
             }
         }
     }
@@ -469,6 +497,7 @@ internal class PostPlayRecommendationController(
             )
         }
         recommendationSelectionJob?.cancel()
+        pendingSelectionIndex = targetIndex
         recommendationSelectionJob = scope.launch {
             try {
                 val resolvedCandidate = awaitCandidateResolution(targetIndex)
@@ -489,6 +518,8 @@ internal class PostPlayRecommendationController(
                 }
                 loadRecommendationDetails(targetIndex, resolvedCandidate, preferences)
             } finally {
+                pendingSelectionIndex = null
+                if (!effects.recommendationPrefetchAllowed) cancelAdjacentCandidates()
                 recommendationSelectionJob = null
             }
         }
@@ -768,7 +799,7 @@ internal class PostPlayRecommendationController(
 
     private fun startPostEndCountdown() {
         val state = _uiState.value
-        if (!postPlayTrailerPlaybackEnabled ||
+        if (!autoAllowed || state.autoTrailerSuppressed ||
             postEndCountdownJob?.isActive == true ||
             state.isTrailerPlaying ||
             state.hasAutoPlayedTrailer ||
@@ -785,10 +816,10 @@ internal class PostPlayRecommendationController(
         }
     }
 
-    private fun startTrailer() {
+    private fun startTrailer(manual: Boolean = false) {
         val state = _uiState.value
         if (!postPlayTrailerPlaybackEnabled ||
-            state.isTrailerPlaying ||
+            !state.canStartTrailer(manual, autoAllowed) ||
             state.recommendation?.hasTrailer != true
         ) {
             return
@@ -802,6 +833,7 @@ internal class PostPlayRecommendationController(
                 isVisible = true,
                 countdownSeconds = null,
                 isTrailerPlaying = true,
+                manualTrailer = manual,
                 hasAutoPlayedTrailer = true
             )
         }

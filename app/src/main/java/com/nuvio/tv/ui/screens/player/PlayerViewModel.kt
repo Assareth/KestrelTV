@@ -81,6 +81,7 @@ class PlayerViewModel @Inject constructor(
     private val mdbListSettingsDataStore: MDBListSettingsDataStore,
     private val trailerPlayerPool: com.nuvio.tv.core.player.TrailerPlayerPool,
     private val trailerService: TrailerService,
+    performanceRuntime: com.nuvio.tv.core.performance.PerformanceRuntime,
     private val trailerSettingsDataStore: TrailerSettingsDataStore,
     private val traktRelatedService: TraktRelatedService,
     private val traktAuthDataStore: TraktAuthDataStore,
@@ -198,6 +199,7 @@ class PlayerViewModel @Inject constructor(
         watchProgressRepository = watchProgressRepository,
         watchedSeriesStateHolder = watchedSeriesStateHolder,
         trailerService = trailerService,
+        performanceRuntime = performanceRuntime,
         trailerSettingsDataStore = trailerSettingsDataStore,
         trailerPlayerPool = trailerPlayerPool,
         scope = viewModelScope
