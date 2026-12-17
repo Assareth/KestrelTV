@@ -396,13 +396,18 @@ class PerformanceRuntimeTest {
     }
 
     @Test
-    fun `effects and trailer stay unchanged across profile and pressure transitions`() {
+    fun `effects and trailer follow the effective tier across profile and pressure transitions`() {
         runtime.start()
         clock.now = 1_000L
+        assertTrue(runtime.effectivePolicy.value.effects.blurAllowed)
+        assertTrue(runtime.effectivePolicy.value.trailer.autoTrailerAllowed)
         runtime.selectProfile(PerformanceProfile.ULTRA_LITE)
+        assertEquals(EffectLevel.OFF, runtime.effectivePolicy.value.effects.level)
+        assertFalse(runtime.effectivePolicy.value.effects.blurAllowed)
+        assertFalse(runtime.effectivePolicy.value.trailer.autoTrailerAllowed)
         signalSource.emit(MemoryPressure.CRITICAL)
-        assertEquals(EffectsBudget.Unchanged, runtime.effectivePolicy.value.effects)
-        assertEquals(TrailerBudget.Unchanged, runtime.effectivePolicy.value.trailer)
+        assertEquals(EffectLevel.OFF, runtime.effectivePolicy.value.effects.level)
+        assertFalse(runtime.effectivePolicy.value.trailer.autoTrailerAllowed)
     }
 
     @Test

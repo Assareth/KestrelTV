@@ -5,13 +5,24 @@ data class ImageBudget(
     val maxBytes: Long,
 )
 
-sealed interface EffectsBudget {
-    data object Unchanged : EffectsBudget
+enum class EffectLevel {
+    OFF,
+    REDUCED,
+    FULL,
 }
 
-sealed interface TrailerBudget {
-    data object Unchanged : TrailerBudget
-}
+data class EffectsBudget(
+    val level: EffectLevel,
+    val blurAllowed: Boolean,
+    val focusEffectsAllowed: Boolean,
+    val prefetchAheadItems: Int,
+    val nestedPrefetchItemCount: Int,
+    val adjacentRowPrefetchAllowed: Boolean,
+)
+
+data class TrailerBudget(
+    val autoTrailerAllowed: Boolean,
+)
 
 data class PerformancePolicy(
     val requestedProfile: PerformanceProfile,
@@ -19,6 +30,6 @@ data class PerformancePolicy(
     val deviceTier: PerformanceTier,
     val memoryPressure: MemoryPressure,
     val image: ImageBudget,
-    val effects: EffectsBudget = EffectsBudget.Unchanged,
-    val trailer: TrailerBudget = TrailerBudget.Unchanged,
+    val effects: EffectsBudget,
+    val trailer: TrailerBudget,
 )

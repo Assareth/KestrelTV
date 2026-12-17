@@ -102,8 +102,43 @@ object PerformancePolicyTable {
             deviceTier = deviceTier,
             memoryPressure = pressure,
             image = ImageBudget(legacyCeilingBytes = legacyCeiling, maxBytes = maxBytes),
+            effects = effectsFor(effectiveTier),
+            trailer = TrailerBudget(autoTrailerAllowed = effectiveTier != PerformanceTier.ULTRA_LITE),
         )
     }
+
+    private fun effectsFor(tier: PerformanceTier): EffectsBudget =
+        when (tier) {
+            PerformanceTier.ULTRA_LITE ->
+                EffectsBudget(
+                    level = EffectLevel.OFF,
+                    blurAllowed = false,
+                    focusEffectsAllowed = false,
+                    prefetchAheadItems = 0,
+                    nestedPrefetchItemCount = 0,
+                    adjacentRowPrefetchAllowed = false,
+                )
+            PerformanceTier.LITE ->
+                EffectsBudget(
+                    level = EffectLevel.REDUCED,
+                    blurAllowed = true,
+                    focusEffectsAllowed = true,
+                    prefetchAheadItems = 1,
+                    nestedPrefetchItemCount = 1,
+                    adjacentRowPrefetchAllowed = false,
+                )
+            PerformanceTier.BALANCED,
+            PerformanceTier.PERFORMANCE,
+            ->
+                EffectsBudget(
+                    level = EffectLevel.FULL,
+                    blurAllowed = true,
+                    focusEffectsAllowed = true,
+                    prefetchAheadItems = 1,
+                    nestedPrefetchItemCount = 2,
+                    adjacentRowPrefetchAllowed = true,
+                )
+        }
 
     private fun pressureCapTier(pressure: MemoryPressure): PerformanceTier? =
         when (pressure) {

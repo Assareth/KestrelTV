@@ -33,10 +33,12 @@ class PerformanceInvariantTest {
     }
 
     @Test
-    fun `effects and trailer budgets stay unchanged in phase 2A`() {
+    fun `effects and trailer budgets derive from the effective tier`() {
         val state = PerformanceEngine().initial(facts, PerformanceProfile.PERFORMANCE)
-        assertEquals(EffectsBudget.Unchanged, state.policy.effects)
-        assertEquals(TrailerBudget.Unchanged, state.policy.trailer)
+        assertEquals(EffectLevel.FULL, state.policy.effects.level)
+        assertTrue(state.policy.effects.blurAllowed)
+        assertTrue(state.policy.effects.focusEffectsAllowed)
+        assertTrue(state.policy.trailer.autoTrailerAllowed)
     }
 
     @Test
@@ -54,8 +56,15 @@ class PerformanceInvariantTest {
                 val image = state.policy.image
                 assertTrue(image.legacyCeilingBytes >= 0L)
                 assertTrue(image.maxBytes in 0L..image.legacyCeilingBytes)
-                assertEquals(EffectsBudget.Unchanged, state.policy.effects)
-                assertEquals(TrailerBudget.Unchanged, state.policy.trailer)
+                val belowFull = state.policy.effectiveTier != PerformanceTier.PERFORMANCE
+                if (belowFull) {
+                    assertTrue(state.policy.effects.prefetchAheadItems <= 1)
+                }
+                if (state.policy.effectiveTier == PerformanceTier.ULTRA_LITE) {
+                    assertEquals(EffectLevel.OFF, state.policy.effects.level)
+                    assertTrue(!state.policy.effects.blurAllowed)
+                    assertTrue(!state.policy.trailer.autoTrailerAllowed)
+                }
             }
         }
     }
