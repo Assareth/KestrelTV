@@ -187,6 +187,22 @@ class PerformanceUiEffectsPolicyTest {
     }
 
     @Test
+    fun `blur preference only enables blur when policy and platform allow it`() {
+        val full = policyFor(PerformanceTier.PERFORMANCE, PerformanceProfile.AUTO).toUiEffectsPolicy()
+        val lite = policyFor(PerformanceTier.LITE, PerformanceProfile.LITE).toUiEffectsPolicy()
+        val ultra = policyFor(PerformanceTier.ULTRA_LITE, PerformanceProfile.ULTRA_LITE).toUiEffectsPolicy()
+
+        assertTrue(full.effectiveBlurEnabled(preference = true, platformSupported = true))
+        assertFalse(full.effectiveBlurEnabled(preference = false, platformSupported = true))
+        assertFalse(full.effectiveBlurEnabled(preference = true, platformSupported = false))
+        assertTrue(lite.effectiveBlurEnabled(preference = true, platformSupported = true))
+        assertFalse(ultra.effectiveBlurEnabled(preference = true, platformSupported = true))
+        assertEquals(1f, full.panelBlurScale)
+        assertTrue(lite.panelBlurScale > 0f && lite.panelBlurScale < 1f)
+        assertEquals(0f, ultra.panelBlurScale)
+    }
+
+    @Test
     fun `UI policy never contains video quality or codec controls`() {
         val fieldNames = UiEffectsPolicy::class.java.declaredFields.map { it.name.lowercase() }
         val forbidden = listOf("video", "bitrate", "height", "width", "codec", "largeheap", "quality")

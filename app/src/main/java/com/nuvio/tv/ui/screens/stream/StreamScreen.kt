@@ -103,6 +103,7 @@ import com.nuvio.tv.ui.screens.player.LoadingOverlay
 import com.nuvio.tv.ui.screens.player.AddonFilterChips
 import com.nuvio.tv.ui.screens.player.focusChip
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
 import com.nuvio.tv.ui.navigation.sourceSelectionRestoreTarget
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -164,8 +165,9 @@ fun StreamScreen(
         initialValue = StreamBadgeSettings()
     )
     val scope = rememberCoroutineScope()
-    val streamHazeState = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) HazeState() else null
+    val effectsPolicy = LocalUiEffectsPolicy.current
+    val streamHazeState = remember(effectsPolicy.blurAllowed) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectsPolicy.blurAllowed) HazeState() else null
     }
 
     LaunchedEffect(restoreSourceSelection) {
@@ -785,6 +787,8 @@ private fun RightStreamSection(
     modifier: Modifier = Modifier
 ) {
     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val effectsPolicy = LocalUiEffectsPolicy.current
+    val effectiveHazeState = hazeState?.takeIf { effectsPolicy.blurAllowed }
     var enter by remember { mutableStateOf(false) }
     var firstStreamFocusRequestId by remember { mutableStateOf(0) }
     var listHasFocus by remember { mutableStateOf(false) }
@@ -890,10 +894,10 @@ private fun RightStreamSection(
                     .fillMaxSize()
                     .clip(RoundedCornerShape(NuvioTheme.radii.xl))
                     .then(
-                        if (hazeState != null) {
-                            Modifier.hazeEffect(state = hazeState) {
-                                blurRadius = NuvioTheme.effects.blurPanel
-                                noiseFactor = 0.04f
+                        if (effectiveHazeState != null) {
+                            Modifier.hazeEffect(state = effectiveHazeState) {
+                                blurRadius = NuvioTheme.effects.blurPanel * effectsPolicy.panelBlurScale
+                                noiseFactor = 0.04f * effectsPolicy.panelBlurScale
                                 inputScale = HazeInputScale.Fixed(0.66f)
                             }
                         } else {
@@ -901,7 +905,7 @@ private fun RightStreamSection(
                         }
                     )
                     .background(
-                        if (hazeState != null) {
+                        if (effectiveHazeState != null) {
                             Color(0xFF1C1C1E).copy(alpha = 0.65f)
                         } else {
                             NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f)

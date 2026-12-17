@@ -17,8 +17,20 @@ data class UiEffectsPolicy(
 ) {
     val artworkSamplingAllowed: Boolean get() = effectLevel == EffectLevel.FULL
     val speculativePrefetchEnabled: Boolean get() = prefetchAheadItems > 0
+    val panelBlurScale: Float
+        get() =
+            when (effectLevel) {
+                EffectLevel.OFF -> 0f
+                EffectLevel.REDUCED -> 0.67f
+                EffectLevel.FULL -> 1f
+            }
 
     fun autoTrailerEnabled(preference: Boolean): Boolean = preference && autoTrailerAllowed
+
+    fun effectiveBlurEnabled(
+        preference: Boolean,
+        platformSupported: Boolean,
+    ): Boolean = preference && platformSupported && blurAllowed
 
     fun spoilerMaskMode(preferenceActive: Boolean): SpoilerMaskMode =
         when {

@@ -196,6 +196,9 @@ import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioRadii
 import com.nuvio.tv.ui.theme.NuvioStrokes
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.core.performance.PerformanceRuntime
+import com.nuvio.tv.core.performance.toUiEffectsPolicy
 import com.nuvio.tv.ui.theme.ThemeColors
 import com.nuvio.tv.ui.theme.accentBrush
 import com.nuvio.tv.ui.theme.brandWordmarkResource
@@ -321,6 +324,9 @@ open class MainActivity : ComponentActivity() {
     lateinit var trailerPlayerPool: com.nuvio.tv.core.player.TrailerPlayerPool
 
     @Inject
+    lateinit var performanceRuntime: PerformanceRuntime
+
+    @Inject
     lateinit var externalPlaybackTracker: com.nuvio.tv.core.player.ExternalPlaybackTracker
 
     @Inject
@@ -441,6 +447,8 @@ open class MainActivity : ComponentActivity() {
             }
 
             val activeProfileId by profileManager.activeProfileId.collectAsState()
+            val performancePolicy by performanceRuntime.effectivePolicy.collectAsState()
+            val uiEffectsPolicy = remember(performancePolicy) { performancePolicy.toUiEffectsPolicy() }
             val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
             val startupLoadingState = remember(activeProfileId, startupSession) { StartupLoadingState() }
             val profiles by profileManager.profiles.collectAsState()
@@ -609,6 +617,7 @@ open class MainActivity : ComponentActivity() {
             }
             val discoverLocation = mainUiPrefs.discoverLocation
 
+            CompositionLocalProvider(LocalUiEffectsPolicy provides uiEffectsPolicy) {
             NuvioTheme(
                 appTheme = mainUiPrefs.theme,
                 customThemeColors = mainUiPrefs.customThemeColors,
@@ -861,8 +870,10 @@ open class MainActivity : ComponentActivity() {
                     } else {
                     val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
                     val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
-                    val modernSidebarBlurEnabled =
-                        mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                    val modernSidebarBlurEnabled = uiEffectsPolicy.effectiveBlurEnabled(
+                        preference = mainUiPrefs.modernSidebarBlurPref,
+                        platformSupported = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                    )
                     val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
                     val startDestination = when {
@@ -1280,6 +1291,7 @@ open class MainActivity : ComponentActivity() {
                     }
                 }
                 }
+            }
             }
         }
 
@@ -2290,6 +2302,7 @@ private fun CollapsedSidebarPill(
     onExpand: () -> Unit
 ) {
     val pillShape = RoundedCornerShape(NuvioRadii.tokens.full)
+    val effectsPolicy = LocalUiEffectsPolicy.current
     val colors = NuvioTheme.colors
     val bgElevated = colors.BackgroundElevated
     val bgCard = colors.BackgroundCard
@@ -2321,7 +2334,7 @@ private fun CollapsedSidebarPill(
                 .then(
                     if (blurEnabled && hazeState != null) {
                         Modifier.hazeEffect(state = hazeState) {
-                            blurRadius = 24.dp
+                            blurRadius = 24.dp * effectsPolicy.panelBlurScale
                             inputScale = HazeInputScale.Fixed(0.66f)
                         }
                     } else {
