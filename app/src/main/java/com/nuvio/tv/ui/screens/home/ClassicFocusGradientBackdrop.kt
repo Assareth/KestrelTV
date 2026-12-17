@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.content.Context
@@ -60,7 +61,8 @@ internal fun ClassicFocusGradientBackdrop(
     updatesPausedProvider: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
-    if (!enabled) return
+    val effects = LocalUiEffectsPolicy.current
+    if (!enabled || !effects.focusEffectsAllowed) return
 
     val context = LocalContext.current
     val fallbackColor = NuvioTheme.colors.FocusBackground
@@ -78,7 +80,7 @@ internal fun ClassicFocusGradientBackdrop(
         label = "classicFocusGradientCrossfade"
     )
 
-    LaunchedEffect(context, fallbackColor) {
+    LaunchedEffect(context, fallbackColor, effects.artworkSamplingAllowed) {
         androidx.compose.runtime.snapshotFlow {
             Triple(artworkProvider(), visibleProvider(), updatesPausedProvider())
         }.collectLatest { (artwork, visible, updatesPaused) ->
@@ -98,7 +100,9 @@ internal fun ClassicFocusGradientBackdrop(
 
             delay(CLASSIC_FOCUS_GRADIENT_DEBOUNCE_MS)
 
-            val color = colorCache[artwork] ?: run {
+            val color = if (!effects.artworkSamplingAllowed) {
+                deriveSeedColor(artwork.seed, fallbackColor)
+            } else colorCache[artwork] ?: run {
                 var resolved = resolveArtworkColor(context, artwork, fallbackColor)
                 if (!resolved.cacheable) {
                     delay(CLASSIC_FOCUS_GRADIENT_CACHE_RETRY_MS)

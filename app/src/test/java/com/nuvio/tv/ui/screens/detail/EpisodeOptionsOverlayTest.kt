@@ -1,11 +1,20 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.performance.SpoilerMaskMode
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EpisodeOptionsOverlayTest {
+    @Test
+    fun `opaque and none overlays never resolve artwork for display or prefetch`() {
+        val url = "https://example.test/episode.jpg"
+        assertTrue(episodeOverlayImageUrl(url, EpisodeOptionsOverlayStyle.BLUR, SpoilerMaskMode.OPAQUE) == null)
+        assertTrue(episodeOverlayImageUrl(url, EpisodeOptionsOverlayStyle.NONE, SpoilerMaskMode.NONE) == null)
+        assertTrue(episodeOverlayImageUrl(url, EpisodeOptionsOverlayStyle.BLUR, SpoilerMaskMode.BLUR) == url)
+    }
+
     @Test
     fun `none style does not show episode artwork`() {
         assertFalse(shouldShowEpisodeOverlayBackdrop(EpisodeOptionsOverlayStyle.NONE))

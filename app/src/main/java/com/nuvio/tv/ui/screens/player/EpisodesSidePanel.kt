@@ -5,6 +5,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.core.performance.SpoilerMaskMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -882,7 +884,9 @@ private fun EpisodeItem(
                     .clip(RoundedCornerShape(NuvioTheme.radii.md))
                     .background(NuvioTheme.colors.SurfaceVariant)
             ) {
-                AsyncImage(
+                if (LocalUiEffectsPolicy.current.spoilerMaskMode(shouldBlur) == SpoilerMaskMode.OPAQUE) {
+                    Box(Modifier.fillMaxSize().background(Color.Black))
+                } else AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(episode.thumbnail)
                         .crossfade(true)

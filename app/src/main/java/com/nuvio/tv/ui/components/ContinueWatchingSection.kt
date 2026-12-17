@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.core.performance.SpoilerMaskMode
 import com.nuvio.tv.ui.screens.home.shuffleFocusKey
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -87,7 +89,6 @@ import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.TextStyle
 import com.nuvio.tv.domain.model.CardDepthStyle
@@ -565,8 +566,10 @@ fun ContinueWatchingCard(
     val requestHeightPx = remember(imageHeight, density) {
         with(density) { imageHeight.roundToPx() }.coerceAtLeast(1)
     }
-    val shouldBlur =
+    val mask = LocalUiEffectsPolicy.current.spoilerMaskMode(
         continueWatchingShouldBlur(item, blurUnwatchedEpisodes, effectiveEpisodeThumbnails, usePosterArtwork)
+    )
+    val shouldBlur = mask == SpoilerMaskMode.BLUR
 
     val baseTitleStyle = MaterialTheme.typography.titleSmall
     val titleStyle = remember(baseTitleStyle, isPosterStyle, posterTitleOverride) {
@@ -682,7 +685,7 @@ fun ContinueWatchingCard(
             WideCardContent(
                 imageRequest = imageRequest,
                 effectiveImageModel = effectiveImageModel,
-                shouldBlur = shouldBlur,
+                mask = mask,
                 backgroundPainter = backgroundPainter,
                 stripWidth = artworkWidth,
                 stripHeight = imageHeight,
@@ -750,7 +753,9 @@ fun ContinueWatchingCard(
                     )
             ) {
                 // Background image with size hints for efficient decoding
-                if (effectiveImageModel.isNullOrBlank()) {
+                if (mask == SpoilerMaskMode.OPAQUE) {
+                    Box(Modifier.fillMaxSize().background(Color.Black))
+                } else if (effectiveImageModel.isNullOrBlank()) {
                     MonochromePosterPlaceholder()
                 } else {
                     AsyncImage(
@@ -928,7 +933,7 @@ fun ContinueWatchingCard(
 private fun WideCardContent(
     imageRequest: ImageRequest,
     effectiveImageModel: String?,
-    shouldBlur: Boolean,
+    mask: SpoilerMaskMode,
     backgroundPainter: Painter,
     stripWidth: Dp,
     stripHeight: Dp,
@@ -965,15 +970,15 @@ private fun WideCardContent(
                 .width(stripWidth)
                 .fillMaxHeight()
         ) {
-            if (effectiveImageModel.isNullOrBlank()) {
+            if (mask == SpoilerMaskMode.OPAQUE) {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+            } else if (effectiveImageModel.isNullOrBlank()) {
                 MonochromePosterPlaceholder()
             } else {
                 AsyncImage(
                     model = imageRequest,
                     contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (shouldBlur) Modifier.blur(12.dp) else Modifier),
+                    modifier = Modifier.fillMaxSize(),
                     placeholder = backgroundPainter,
                     error = backgroundPainter,
                     fallback = backgroundPainter,

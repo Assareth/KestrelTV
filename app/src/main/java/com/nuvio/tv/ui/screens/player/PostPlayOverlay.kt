@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.core.performance.SpoilerMaskMode
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -409,7 +411,9 @@ private fun NextEpisodeThumbnail(
             .size(width = 112.dp, height = 64.dp)
             .clip(RoundedCornerShape(9.dp)),
     ) {
-        AsyncImage(
+        if (LocalUiEffectsPolicy.current.spoilerMaskMode(blurred) == SpoilerMaskMode.OPAQUE) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        } else AsyncImage(
             model = imageRequest,
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize(),

@@ -12,6 +12,12 @@ import org.junit.Before
 import org.junit.Test
 
 class ContinueWatchingImageModelTest {
+    @Test
+    fun `blurred and sharp cache entries cannot alias`() {
+        assertEquals("url_120x80_blurtrue", continueWatchingImageCacheKey("url", 120, 80, true))
+        assertEquals("url_120x80_blurfalse", continueWatchingImageCacheKey("url", 120, 80, false))
+    }
+
 
     @Before
     fun clearBrokenUrls() {

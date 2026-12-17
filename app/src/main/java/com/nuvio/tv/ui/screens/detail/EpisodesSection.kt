@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.core.performance.SpoilerMaskMode
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
@@ -893,7 +895,9 @@ private fun EpisodeCard(
                 )
         ) {
             val bgPainter = remember(cardBgColor) { androidx.compose.ui.graphics.painter.ColorPainter(cardBgColor) }
-            AsyncImage(
+            if (LocalUiEffectsPolicy.current.spoilerMaskMode(shouldBlur) == SpoilerMaskMode.OPAQUE) {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+            } else AsyncImage(
                 model = thumbnailRequest,
                 // The card announces the episode title through FocusMarqueeText below, so the
                 // artwork must not repeat it.

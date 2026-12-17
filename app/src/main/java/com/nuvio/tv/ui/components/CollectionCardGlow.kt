@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.graphics.Bitmap
@@ -46,15 +47,16 @@ fun rememberArtworkBackedFocusGlow(
     enabled: Boolean,
     fallbackColor: Color = NuvioTheme.colors.FocusBackground
 ): Glow {
-    if (!enabled) return Glow.None
+    val effects = LocalUiEffectsPolicy.current
+    if (!enabled || !effects.focusEffectsAllowed) return Glow.None
 
     val context = LocalContext.current
     var glowColor by remember(imageUrl, fallbackSeed, fallbackColor) {
         mutableStateOf(deriveFallbackGlowColor(fallbackSeed, fallbackColor))
     }
 
-    LaunchedEffect(context, imageUrl, fallbackSeed, fallbackColor, enabled) {
-        if (!enabled) {
+    LaunchedEffect(context, imageUrl, fallbackSeed, fallbackColor, effects.artworkSamplingAllowed) {
+        if (!effects.artworkSamplingAllowed) {
             glowColor = deriveFallbackGlowColor(fallbackSeed, fallbackColor)
             return@LaunchedEffect
         }

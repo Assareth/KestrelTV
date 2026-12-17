@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.core.performance.SpoilerMaskMode
 import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
@@ -138,13 +140,8 @@ internal fun EpisodeOptionsOverlay(
         blurUnwatchedEpisodes = blurUnwatchedEpisodes,
         isWatched = isWatched
     )
-    val thumbnailUrl = remember(episode.thumbnail, style, blurBackdrop) {
-        when {
-            isNoneStyle -> null
-            blurBackdrop -> episode.thumbnail?.takeIf { it.isNotBlank() }
-            else -> episodeOverlayBackdropUrl(episode.thumbnail)
-        }
-    }
+    val mask = LocalUiEffectsPolicy.current.spoilerMaskMode(blurBackdrop)
+    val thumbnailUrl = episodeOverlayImageUrl(episode.thumbnail, style, mask)
     val backdropWidthPx = remember(configuration, density) {
         with(density) { configuration.screenWidthDp.dp.roundToPx() }
     }
@@ -583,6 +580,16 @@ internal fun shouldBlurEpisodeOverlayBackdrop(
 
 private const val TMDB_IMAGE_SIZE_PREFIX = "/t/p/"
 private const val OVERLAY_BLUR_MAX_WIDTH_PX = 480
+
+internal fun episodeOverlayImageUrl(
+    thumbnail: String?,
+    style: EpisodeOptionsOverlayStyle,
+    mask: SpoilerMaskMode
+): String? = when {
+    !shouldShowEpisodeOverlayBackdrop(style) || mask == SpoilerMaskMode.OPAQUE -> null
+    mask == SpoilerMaskMode.BLUR -> thumbnail?.takeIf { it.isNotBlank() }
+    else -> episodeOverlayBackdropUrl(thumbnail)
+}
 
 internal fun episodeOverlayBackdropUrl(thumbnail: String?): String? {
     return thumbnail?.takeIf { it.isNotBlank() }?.let(::upgradeTmdbImageUrl)
