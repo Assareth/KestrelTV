@@ -72,6 +72,7 @@ import android.content.Intent
 import android.net.Uri
 import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
+import com.nuvio.tv.core.performance.PerformanceRuntime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
@@ -86,6 +87,30 @@ internal fun shouldContinueTrailerInBackgroundOnBack(
     autoplayEnabled: Boolean,
     playInBackground: Boolean
 ): Boolean = isTrailerPlaying && autoplayEnabled && playInBackground
+
+internal fun shouldAutoStartTrailer(
+    autoplayEnabled: Boolean,
+    autoTrailerPolicyAllowed: Boolean,
+    trailerUrl: String?,
+    isTrailerPlaying: Boolean,
+    isBackgroundTrailerPlaying: Boolean,
+    hasPlayed: Boolean,
+    isPlayButtonFocused: Boolean
+): Boolean =
+    autoplayEnabled &&
+        autoTrailerPolicyAllowed &&
+        !trailerUrl.isNullOrBlank() &&
+        !isTrailerPlaying &&
+        !isBackgroundTrailerPlaying &&
+        !hasPlayed &&
+        isPlayButtonFocused
+
+internal fun shouldStopAutoTrailerOnPolicyDowngrade(
+    isTrailerPlaying: Boolean,
+    showControls: Boolean,
+    isBackgroundTrailerPlaying: Boolean,
+    manualTrailer: Boolean = false
+): Boolean = !manualTrailer && ((isTrailerPlaying && !showControls) || isBackgroundTrailerPlaying)
 
 @HiltViewModel
 class MetaDetailsViewModel @Inject constructor(
@@ -109,6 +134,7 @@ class MetaDetailsViewModel @Inject constructor(
     private val simklRelatedService: com.nuvio.tv.data.simkl.SimklRelatedService,
     private val simklAuthRepository: com.nuvio.tv.data.simkl.SimklAuthRepository,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
+    private val performanceRuntime: PerformanceRuntime,
     private val episodeShuffleStore: com.nuvio.tv.data.local.EpisodeShuffleStore,
     private val episodeShuffle: com.nuvio.tv.domain.model.EpisodeShuffle,
     private val playerSettingsDataStore: PlayerSettingsDataStore,
@@ -176,6 +202,7 @@ class MetaDetailsViewModel @Inject constructor(
         posterOptions.bind(viewModelScope)
         observeMetaViewSettings()
         observeTrailerAutoplaySettings()
+        observePerformancePolicy()
         observeTraktCommentsAvailability()
         observeLibraryState()
         observeWatchProgress()
@@ -2911,18 +2938,59 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
+    // Manual playback retains its origin when Back hands it to the background.
+    private var manualTrailer = false
+
+    private fun observePerformancePolicy() {
+        viewModelScope.launch {
+            performanceRuntime.effectivePolicy
+                .map { it.trailer.autoTrailerAllowed }
+                .distinctUntilChanged()
+                .collectLatest { allowed ->
+                    if (!allowed) {
+                        idleTimerJob?.cancel()
+                        idleTimerJob = null
+                        isPlayButtonFocused = false
+                        val state = _uiState.value
+                        if (shouldStopAutoTrailerOnPolicyDowngrade(
+                                isTrailerPlaying = state.isTrailerPlaying,
+                                showControls = state.showTrailerControls,
+                                isBackgroundTrailerPlaying = state.isBackgroundTrailerPlaying,
+                                manualTrailer = manualTrailer
+                            )
+                        ) {
+                            trailerHasPlayed = true
+                            setTrailerPlaybackState(
+                                isPlaying = false,
+                                showControls = false,
+                                hideLogo = false
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
     private fun startIdleTimer() {
         idleTimerJob?.cancel()
         if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
 
         val state = _uiState.value
-        if (state.trailerUrl == null || state.isTrailerPlaying || state.isBackgroundTrailerPlaying) return
-        if (!trailerAutoplayEnabled) return
-        if (trailerHasPlayed) return
-        if (!isPlayButtonFocused) return
+        if (!shouldAutoStartTrailer(
+                autoplayEnabled = trailerAutoplayEnabled,
+                autoTrailerPolicyAllowed = performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed,
+                trailerUrl = state.trailerUrl,
+                isTrailerPlaying = state.isTrailerPlaying,
+                isBackgroundTrailerPlaying = state.isBackgroundTrailerPlaying,
+                hasPlayed = trailerHasPlayed,
+                isPlayButtonFocused = isPlayButtonFocused
+            )
+        ) return
 
         idleTimerJob = viewModelScope.launch {
             delay(trailerDelayMs)
+            if (!performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed || !trailerAutoplayEnabled) return@launch
+            manualTrailer = false
             setTrailerPlaybackState(
                 isPlaying = !trailerPlayInBackground,
                 showControls = false,
@@ -2933,7 +3001,7 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun handlePlayButtonFocused() {
-        if (isPlayButtonFocused) return
+        if (isPlayButtonFocused || !performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed) return
         isPlayButtonFocused = true
         startIdleTimer()
     }
@@ -2979,6 +3047,7 @@ class MetaDetailsViewModel @Inject constructor(
         }
         idleTimerJob?.cancel()
         isPlayButtonFocused = false
+        manualTrailer = true
         setTrailerPlaybackState(
             isPlaying = true,
             showControls = true,

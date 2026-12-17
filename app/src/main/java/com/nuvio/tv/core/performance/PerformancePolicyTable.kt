@@ -109,7 +109,7 @@ object PerformancePolicyTable {
 
     private fun effectsFor(tier: PerformanceTier): EffectsBudget =
         when (tier) {
-            PerformanceTier.ULTRA_LITE ->
+            PerformanceTier.ULTRA_LITE -> {
                 EffectsBudget(
                     level = EffectLevel.OFF,
                     blurAllowed = false,
@@ -118,7 +118,9 @@ object PerformancePolicyTable {
                     nestedPrefetchItemCount = 0,
                     adjacentRowPrefetchAllowed = false,
                 )
-            PerformanceTier.LITE ->
+            }
+
+            PerformanceTier.LITE -> {
                 EffectsBudget(
                     level = EffectLevel.REDUCED,
                     blurAllowed = true,
@@ -127,9 +129,11 @@ object PerformancePolicyTable {
                     nestedPrefetchItemCount = 1,
                     adjacentRowPrefetchAllowed = false,
                 )
+            }
+
             PerformanceTier.BALANCED,
             PerformanceTier.PERFORMANCE,
-            ->
+            -> {
                 EffectsBudget(
                     level = EffectLevel.FULL,
                     blurAllowed = true,
@@ -138,6 +142,7 @@ object PerformancePolicyTable {
                     nestedPrefetchItemCount = 2,
                     adjacentRowPrefetchAllowed = true,
                 )
+            }
         }
 
     private fun pressureCapTier(pressure: MemoryPressure): PerformanceTier? =

@@ -49,5 +49,68 @@ class TrailerBackPressTest {
             )
         )
     }
+
+    @Test
+    fun `automatic trailer starts only when preference and policy allow it`() {
+        assertTrue(
+            shouldAutoStartTrailer(
+                autoplayEnabled = true,
+                autoTrailerPolicyAllowed = true,
+                trailerUrl = "https://example.com/trailer.mp4",
+                isTrailerPlaying = false,
+                isBackgroundTrailerPlaying = false,
+                hasPlayed = false,
+                isPlayButtonFocused = true,
+            )
+        )
+        assertFalse(
+            shouldAutoStartTrailer(
+                autoplayEnabled = true,
+                autoTrailerPolicyAllowed = false,
+                trailerUrl = "https://example.com/trailer.mp4",
+                isTrailerPlaying = false,
+                isBackgroundTrailerPlaying = false,
+                hasPlayed = false,
+                isPlayButtonFocused = true,
+            )
+        )
+        assertFalse(
+            shouldAutoStartTrailer(
+                autoplayEnabled = false,
+                autoTrailerPolicyAllowed = true,
+                trailerUrl = "https://example.com/trailer.mp4",
+                isTrailerPlaying = false,
+                isBackgroundTrailerPlaying = false,
+                hasPlayed = false,
+                isPlayButtonFocused = true,
+            )
+        )
+    }
+
+    @Test
+    fun `policy downgrade stops only automatic trailer playback`() {
+        assertFalse(shouldStopAutoTrailerOnPolicyDowngrade(false, false, true, manualTrailer = true))
+        assertTrue(
+            shouldStopAutoTrailerOnPolicyDowngrade(
+                isTrailerPlaying = true,
+                showControls = false,
+                isBackgroundTrailerPlaying = false,
+            )
+        )
+        assertTrue(
+            shouldStopAutoTrailerOnPolicyDowngrade(
+                isTrailerPlaying = false,
+                showControls = false,
+                isBackgroundTrailerPlaying = true,
+            )
+        )
+        assertFalse(
+            shouldStopAutoTrailerOnPolicyDowngrade(
+                isTrailerPlaying = true,
+                showControls = true,
+                isBackgroundTrailerPlaying = false,
+            )
+        )
+    }
 }
 
