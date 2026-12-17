@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
+import com.nuvio.tv.core.performance.PerformanceRuntime
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.tmdb.TmdbCollectionSourceResolver
 import com.nuvio.tv.core.util.hasNoReleaseInfo
@@ -128,6 +129,7 @@ class FolderDetailViewModel @Inject constructor(
     private val mdbListSettingsDataStore: com.nuvio.tv.data.local.MDBListSettingsDataStore,
     private val metaRepository: com.nuvio.tv.domain.repository.MetaRepository,
     private val trailerService: TrailerService,
+    private val performanceRuntime: PerformanceRuntime,
     private val tmdbCollectionSourceResolver: TmdbCollectionSourceResolver,
     private val traktPublicListSourceResolver: TraktPublicListSourceResolver,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController
@@ -1432,6 +1434,16 @@ class FolderDetailViewModel @Inject constructor(
         }
     }
 
+    fun cancelTrailerPreviewRequests() {
+        trailerPreviewJob?.cancel()
+        trailerPreviewJob = null
+        trailerPreviewRequestVersion++
+        activeTrailerPreviewItemId = null
+        trailerPreviewLoadingIds.clear()
+        _trailerPreviewUrls.value = emptyMap()
+        _trailerPreviewAudioUrls.value = emptyMap()
+    }
+
     fun requestTrailerPreview(
         itemId: String,
         title: String,
@@ -1440,6 +1452,7 @@ class FolderDetailViewModel @Inject constructor(
         fallbackYtId: String? = null
     ) {
         if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
+        if (!performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed) return
         if (activeTrailerPreviewItemId != itemId) {
             activeTrailerPreviewItemId = itemId
             trailerPreviewRequestVersion++

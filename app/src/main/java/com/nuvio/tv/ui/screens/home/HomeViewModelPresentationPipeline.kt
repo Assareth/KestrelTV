@@ -422,6 +422,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
     fallbackYtId: String? = null
 ) {
     if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
+    if (!performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed) return
     if (startupGracePeriodActive) return
     if (ServerItemRef.isServerId(itemId)) return
 

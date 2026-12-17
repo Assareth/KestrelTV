@@ -618,6 +618,7 @@ private fun ClassicHomeRoute(
         onRequestTrailerPreview = { item ->
             viewModel.requestTrailerPreview(item)
         },
+        onCancelTrailerPreview = viewModel::cancelTrailerPreviewRequests,
         onItemFocus = { item ->
             viewModel.onItemFocus(item)
         },
@@ -754,6 +755,7 @@ private fun ModernHomeRoute(
         onContinueWatchingPlayManually = onContinueWatchingPlayManually,
         showContinueWatchingManualPlayOption = showContinueWatchingManualPlayOption,
         onRequestTrailerPreview = requestTrailerPreview,
+        onCancelTrailerPreview = viewModel::cancelTrailerPreviewRequests,
         onLoadMoreCatalog = loadMoreCatalog,
         onMarkContinueWatchingWatched = remember(viewModel) {
             { item -> viewModel.onEvent(HomeEvent.OnMarkContinueWatchingWatched(item)) }

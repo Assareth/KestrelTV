@@ -203,6 +203,34 @@ class PerformanceUiEffectsPolicyTest {
     }
 
     @Test
+    fun `recovery keeps the current focus suppressed until the focus target changes`() {
+        assertEquals(
+            "item-1",
+            nextTrailerFocusKeyAfterPolicyChange(
+                currentFocusKey = "item-1",
+                lastRequestedFocusKey = null,
+                autoTrailerEnabled = false,
+            ),
+        )
+        assertEquals(
+            "item-1",
+            nextTrailerFocusKeyAfterPolicyChange(
+                currentFocusKey = "item-1",
+                lastRequestedFocusKey = "item-1",
+                autoTrailerEnabled = true,
+            ),
+        )
+        assertEquals(
+            null,
+            nextTrailerFocusKeyAfterPolicyChange(
+                currentFocusKey = "item-2",
+                lastRequestedFocusKey = "item-1",
+                autoTrailerEnabled = true,
+            ),
+        )
+    }
+
+    @Test
     fun `UI policy never contains video quality or codec controls`() {
         val fieldNames = UiEffectsPolicy::class.java.declaredFields.map { it.name.lowercase() }
         val forbidden = listOf("video", "bitrate", "height", "width", "codec", "largeheap", "quality")

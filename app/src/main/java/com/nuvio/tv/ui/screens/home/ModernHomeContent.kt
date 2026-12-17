@@ -7,6 +7,8 @@
 package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.core.performance.nextTrailerFocusKeyAfterPolicyChange
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationSpec
@@ -132,6 +134,7 @@ fun ModernHomeContent(
     onContinueWatchingPlayManually: (ContinueWatchingItem) -> Unit = {},
     showContinueWatchingManualPlayOption: Boolean = false,
     onRequestTrailerPreview: (String, String, String?, String) -> Unit,
+    onCancelTrailerPreview: () -> Unit = {},
     onLoadMoreCatalog: (String, String, String) -> Unit,
     onRemoveContinueWatching: (String, Int?, Int?, Boolean) -> Unit,
     onMarkContinueWatchingWatched: (ContinueWatchingItem) -> Unit = {},
@@ -156,8 +159,9 @@ fun ModernHomeContent(
     val alwaysShowLandscapeClearlogo = uiState.alwaysShowLandscapeClearlogo
     val fullScreenBackdrop = uiState.modernHeroFullScreenBackdropEnabled
     val trailerPlaybackTarget = uiState.focusedPosterBackdropTrailerPlaybackTarget
+    val uiEffectsPolicy = LocalUiEffectsPolicy.current
     val effectiveAutoplayEnabled =
-        uiState.focusedPosterBackdropTrailerEnabled &&
+        uiEffectsPolicy.autoTrailerEnabled(uiState.focusedPosterBackdropTrailerEnabled) &&
             (useLandscapePosters || uiState.focusedPosterBackdropExpandEnabled)
     val landscapeExpandedCardMode =
         useLandscapePosters &&
@@ -357,13 +361,29 @@ fun ModernHomeContent(
             }
         }
 
+        LaunchedEffect(effectiveAutoplayEnabled) {
+            if (!effectiveAutoplayEnabled) {
+                lastRequestedTrailerFocusKey = nextTrailerFocusKeyAfterPolicyChange(
+                    currentFocusKey = focusedCatalogSelection.value?.focusKey,
+                    lastRequestedFocusKey = lastRequestedTrailerFocusKey,
+                    autoTrailerEnabled = false
+                )
+                onCancelTrailerPreview()
+            }
+        }
+
         LaunchedEffect(
             focusedCatalogSelection.value?.focusKey,
             effectiveAutoplayEnabled,
             verticalRowListState.isScrollInProgress
         ) {
+            val currentFocusKey = focusedCatalogSelection.value?.focusKey
             if (!effectiveAutoplayEnabled) {
-                lastRequestedTrailerFocusKey = null
+                lastRequestedTrailerFocusKey = nextTrailerFocusKeyAfterPolicyChange(
+                    currentFocusKey = currentFocusKey,
+                    lastRequestedFocusKey = lastRequestedTrailerFocusKey,
+                    autoTrailerEnabled = false
+                )
                 return@LaunchedEffect
             }
             if (verticalRowListState.isScrollInProgress) return@LaunchedEffect

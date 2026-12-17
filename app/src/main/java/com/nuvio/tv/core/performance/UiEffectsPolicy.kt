@@ -44,6 +44,22 @@ data class UiEffectsPolicy(
     }
 }
 
+/**
+ * Keeps automatic trailer requests suppressed across a policy recovery: while autoplay is off the
+ * current focus target is recorded as already handled, so re-enabling does not start it without
+ * a new focus interaction. Once the focus key differs, the request is allowed again (null).
+ */
+fun nextTrailerFocusKeyAfterPolicyChange(
+    currentFocusKey: String?,
+    lastRequestedFocusKey: String?,
+    autoTrailerEnabled: Boolean,
+): String? =
+    if (autoTrailerEnabled) {
+        lastRequestedFocusKey?.takeIf { it == currentFocusKey }
+    } else {
+        currentFocusKey ?: lastRequestedFocusKey
+    }
+
 fun PerformancePolicy.toUiEffectsPolicy(): UiEffectsPolicy =
     UiEffectsPolicy(
         effectLevel = effects.level,

@@ -40,6 +40,7 @@ import com.nuvio.tv.domain.repository.CatalogRepository
 import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
+import com.nuvio.tv.core.performance.PerformanceRuntime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -89,6 +90,7 @@ class HomeViewModel @Inject constructor(
     internal val profileManager: com.nuvio.tv.core.profile.ProfileManager,
     internal val tvRecommendationManager: TvRecommendationManager,
     internal val serverCatalog: ServerCatalog,
+    internal val performanceRuntime: PerformanceRuntime,
     internal val metaPreviewEnricher: MetaPreviewEnricher = MetaPreviewEnricher(
         tmdbService,
         tmdbMetadataService,
@@ -583,6 +585,16 @@ class HomeViewModel @Inject constructor(
                     clearAllCwInMemoryCaches()
                 }
         }
+    }
+
+    fun cancelTrailerPreviewRequests() {
+        trailerPreviewJob?.cancel()
+        trailerPreviewJob = null
+        trailerPreviewRequestVersion++
+        activeTrailerPreviewItemId = null
+        trailerPreviewLoadingIds.clear()
+        trailerPreviewUrlsState.clear()
+        trailerPreviewAudioUrlsState.clear()
     }
 
     fun requestTrailerPreview(item: MetaPreview) = requestTrailerPreviewPipeline(item)

@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
 
 import androidx.activity.compose.BackHandler
 import com.nuvio.tv.LocalContentFocusRequester
@@ -105,6 +106,7 @@ fun ClassicHomeContent(
     isCatalogItemWatched: (MetaPreview) -> Boolean = { false },
     onCatalogItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
     onRequestTrailerPreview: (MetaPreview) -> Unit,
+    onCancelTrailerPreview: () -> Unit = {},
     onItemFocus: (MetaPreview) -> Unit = {},
     catalogSeeAllLabel: String? = null,
     onSaveFocusState: (Int, Int, String?, Map<String, String>, Map<String, Int>, Map<String, String>, Int, Int) -> Unit,
@@ -370,23 +372,30 @@ fun ClassicHomeContent(
     val latestOnRequestTrailerPreview by rememberUpdatedState(onRequestTrailerPreview)
 
     // Track focused catalog item for trailer preview requests (mirrors ModernHomeContent behavior).
+    val uiEffectsPolicy = LocalUiEffectsPolicy.current
+    val effectiveAutoplayEnabled = uiEffectsPolicy.autoTrailerEnabled(uiState.focusedPosterBackdropTrailerEnabled)
     var focusedCatalogItem by remember { mutableStateOf<MetaPreview?>(null) }
-    if (uiState.focusedPosterBackdropTrailerEnabled) {
-        LaunchedEffect(focusedCatalogItem) {
-            val item = focusedCatalogItem ?: return@LaunchedEffect
-            if (trailerPreviewUrls.containsKey(item.id)) return@LaunchedEffect
-            delay(150)
-            if (focusedCatalogItem?.id != item.id) return@LaunchedEffect
-            latestOnRequestTrailerPreview(item)
+    LaunchedEffect(effectiveAutoplayEnabled) {
+        if (!effectiveAutoplayEnabled) {
+            focusedCatalogItem = null
+            onCancelTrailerPreview()
         }
     }
+    LaunchedEffect(focusedCatalogItem, effectiveAutoplayEnabled) {
+        if (!effectiveAutoplayEnabled) return@LaunchedEffect
+        val item = focusedCatalogItem ?: return@LaunchedEffect
+        if (trailerPreviewUrls.containsKey(item.id)) return@LaunchedEffect
+        delay(150)
+        if (focusedCatalogItem?.id != item.id) return@LaunchedEffect
+        latestOnRequestTrailerPreview(item)
+    }
 
-    val handleMetaFocus: (MetaPreview) -> Unit = remember(uiState.classicFocusGradientEnabled, uiState.focusedPosterBackdropExpandEnabled, uiState.focusedPosterBackdropTrailerEnabled, globalLandscape) {
+    val handleMetaFocus: (MetaPreview) -> Unit = remember(uiState.classicFocusGradientEnabled, uiState.focusedPosterBackdropExpandEnabled, effectiveAutoplayEnabled, globalLandscape) {
         { item ->
             if (uiState.classicFocusGradientEnabled) {
                 focusedArtwork = item.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled, useLandscape = globalLandscape)
             }
-            if (uiState.focusedPosterBackdropTrailerEnabled) {
+            if (effectiveAutoplayEnabled) {
                 focusedCatalogItem = item
             }
             latestOnItemFocus(item)
@@ -857,7 +866,7 @@ fun ClassicHomeContent(
                         showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
                         focusedPosterBackdropExpandEnabled = uiState.focusedPosterBackdropExpandEnabled,
                         focusedPosterBackdropExpandDelaySeconds = uiState.focusedPosterBackdropExpandDelaySeconds,
-                        focusedPosterBackdropTrailerEnabled = uiState.focusedPosterBackdropTrailerEnabled,
+                        focusedPosterBackdropTrailerEnabled = effectiveAutoplayEnabled,
                         focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
                         trailerPreviewUrls = stableTrailerPreviewUrls.value,
                         trailerPreviewAudioUrls = stableTrailerPreviewAudioUrls.value,

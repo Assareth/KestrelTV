@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.collection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -116,6 +117,13 @@ fun FolderDetailScreen(
     val followLayoutFocusState by viewModel.followLayoutFocusState.collectAsStateWithLifecycle()
     val tabFocusStates by viewModel.tabFocusStates.collectAsStateWithLifecycle()
     val folder = uiState.folder
+    val uiEffectsPolicy = LocalUiEffectsPolicy.current
+
+    LaunchedEffect(uiEffectsPolicy.autoTrailerAllowed) {
+        if (!uiEffectsPolicy.autoTrailerAllowed) {
+            viewModel.cancelTrailerPreviewRequests()
+        }
+    }
 
     if (uiState.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -166,6 +174,7 @@ fun FolderDetailScreen(
             trailerPreviewUrls = trailerPreviewUrls,
             trailerPreviewAudioUrls = trailerPreviewAudioUrls,
             onRequestTrailerPreview = viewModel::requestTrailerPreview,
+            onCancelTrailerPreview = viewModel::cancelTrailerPreviewRequests,
             onFocusedRowKeyChanged = viewModel::onFocusedRowChanged,
             scrollToTopTrigger = scrollToTopTrigger
         )
@@ -905,9 +914,11 @@ private fun FollowLayoutContent(
     trailerPreviewUrls: Map<String, String> = emptyMap(),
     trailerPreviewAudioUrls: Map<String, String> = emptyMap(),
     onRequestTrailerPreview: (String, String, String?, String) -> Unit = { _, _, _, _ -> },
+    onCancelTrailerPreview: () -> Unit = {},
     onFocusedRowKeyChanged: (String?) -> Unit = {},
     scrollToTopTrigger: Int = 0
 ) {
+    val uiEffectsPolicy = LocalUiEffectsPolicy.current
     val homeState = uiState.followLayoutHomeState
 
     if (homeState == null || (homeState.isLoading && homeState.catalogRows.isEmpty())) {
@@ -944,6 +955,7 @@ private fun FollowLayoutContent(
             var focusedArtwork by remember { mutableStateOf<ClassicFocusArtwork?>(null) }
             val classicFocusGradientEnabled = homeState.classicFocusGradientEnabled
             val focusedPosterBackdropExpandEnabled = homeState.focusedPosterBackdropExpandEnabled
+            val effectiveFolderTrailerEnabled = uiEffectsPolicy.autoTrailerEnabled(homeState.focusedPosterBackdropTrailerEnabled)
 
             LaunchedEffect(classicFocusGradientEnabled) {
                 if (!classicFocusGradientEnabled) {
@@ -978,7 +990,7 @@ private fun FollowLayoutContent(
                     posterCardStyle = classicPosterCardStyle,
                     focusedPosterBackdropExpandEnabled = focusedPosterBackdropExpandEnabled,
                     focusedPosterBackdropExpandDelaySeconds = homeState.focusedPosterBackdropExpandDelaySeconds,
-                    focusedPosterBackdropTrailerEnabled = homeState.focusedPosterBackdropTrailerEnabled,
+                    focusedPosterBackdropTrailerEnabled = effectiveFolderTrailerEnabled,
                     focusedPosterBackdropTrailerMuted = homeState.focusedPosterBackdropTrailerMuted,
                     trailerPreviewUrls = trailerPreviewUrls,
                     trailerPreviewAudioUrls = trailerPreviewAudioUrls
@@ -1012,6 +1024,7 @@ private fun FollowLayoutContent(
             onNavigateToDetail = onNavigateToDetail,
             onContinueWatchingClick = noOpCwClick,
             onRequestTrailerPreview = onRequestTrailerPreview,
+            onCancelTrailerPreview = onCancelTrailerPreview,
             onLoadMoreCatalog = onLoadMoreCatalog,
             onRemoveContinueWatching = noOpRemoveCw,
             isCatalogItemWatched = isItemWatched,
