@@ -19,7 +19,7 @@ class ExportTest(unittest.TestCase):
             tools.mkdir()
             shutil.copy(export.__file__, tools)
             (tools / 'bootstrap.py').write_text("open('executed', 'w').close()")
-            result = subprocess.run([sys.executable, '-B', 'tools/export.py', '--help'],
+            result = subprocess.run([sys.executable, '-I', 'tools/export.py', '--help'],
                                     cwd=tmp, capture_output=True)
             self.assertFalse((Path(tmp) / 'executed').exists())
             self.assertNotEqual(result.returncode, 0)
@@ -42,7 +42,33 @@ class ExportTest(unittest.TestCase):
             for args in (['--apply', '--repo', repo], ['--check']):
                 result = subprocess.run([sys.executable, '-I', 'tools/bootstrap.py', *args],
                                         cwd=root, check=True, capture_output=True)
-                self.assertEqual(result.stdout.strip(), b'18 dependencies verified')
+                count = len(release.dependencies(release.MANIFEST.read_bytes()))
+                self.assertEqual(result.stdout.strip(), f'{count} dependencies verified'.encode())
+
+    def test_upstream_boundary(self):
+        base = release.tree(export.ROOT, export.BASE)
+        upstream = release.tree(export.ROOT, release.UPSTREAM)
+        managed = release.dependencies(release.MANIFEST.read_bytes())
+        for name in managed:
+            self.assertEqual(base[name], upstream[name], name)
+            self.assertEqual(base[name][0], '100644')
+        public = export.selected(export.BASE)
+        self.assertFalse(public.keys() & managed.keys())
+        for name, entry in base.items():
+            if (name.endswith(('.png', '.svg', '.pem', '/trakt_logo_wordmark.xml',
+                               '/BlurTransformation.kt', '/CustomDefaultTrackNameProvider.kt',
+                               '/ffmpeg_jni.cc')) or '/mipmap-anydpi-v26/' in name or
+                    (name.endswith('.java') and ('/dvmkv/' in name or name.startswith('ffmpeg-decoder-downmix/')))):
+                self.assertIn(name, managed if entry == upstream.get(name) else public)
+        self.assertEqual(sum(name.endswith('.png') for name in public), 90)
+
+    def test_changed_managed_input_rejected(self):
+        from unittest.mock import patch
+        tree = release.tree(export.ROOT, export.BASE)
+        upstream = release.tree(export.ROOT, release.UPSTREAM)
+        tree['app/src/main/res/raw/jellyfin_logo.png'] = ('100644', '0' * 40)
+        with patch.object(release, 'tree', side_effect=[tree, upstream]), self.assertRaises(ValueError):
+            export.selected(export.BASE)
 
     def test_notice_pins_reject_tampering(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -101,6 +127,16 @@ class ExportTest(unittest.TestCase):
                                       'ACCESSIBILITY_HANDOVER.md'})
             forbidden = ('.log', '.p12', '.jks', '.apk', '.jar', '.aar', '.a', '.class', '.ttf')
             self.assertFalse(any(name.endswith(forbidden) for name in names))
+            managed = release.dependencies(release.MANIFEST.read_bytes())
+            self.assertFalse(names & managed.keys())
+            subprocess.run([sys.executable, '-I', 'scripts/tests/test_signing_config.py',
+                            'SigningConfigurationContractTest'], cwd=root, check=True)
+            pem = root / 'app/src/main/res/raw/isrgrootx1.pem'
+            pem.parent.mkdir(parents=True, exist_ok=True)
+            pem.touch()
+            with self.assertRaises(FileExistsError):
+                release.bootstrap(root, export.ROOT)
+            pem.unlink()
             extractor = next(root.rglob('InAppYouTubeExtractor.kt'))
             self.assertIn(b'private const val FALLBACK_API_KEY = ""', extractor.read_bytes())
             with self.assertRaises(FileNotFoundError):
@@ -114,10 +150,12 @@ class ExportTest(unittest.TestCase):
             release.bootstrap(root)
             with self.assertRaises(FileExistsError):
                 release.bootstrap(root, export.ROOT)
-            first = next((root / 'app/libs').glob('*.aar'))
-            first.write_bytes(b'changed')
-            with self.assertRaises(ValueError):
-                release.bootstrap(root)
+            for item in (pem, next((root / 'app/libs').glob('*.aar'))):
+                original = item.read_bytes()
+                item.write_bytes(b'changed')
+                with self.assertRaises(ValueError):
+                    release.bootstrap(root)
+                item.write_bytes(original)
 
     def test_corruption(self):
         with self.assertRaises(ValueError):

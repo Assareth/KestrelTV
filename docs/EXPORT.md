@@ -11,8 +11,8 @@ Python 3.12 e Git recente; usare repository locali completi e fidati, un genitor
 privato, senza collegamenti, junction, mount non fidati o altri scrittori. Dalla root:
 
 ```sh
-python -B tools/test_export.py
-python -B tools/export.py 939c4cdc331d08bf226bc78af30db5697d37845e staging-sorgente
+python -I -B -m unittest discover -s tools -p test_export.py
+python -I -B tools/export.py 939c4cdc331d08bf226bc78af30db5697d37845e staging-sorgente
 ```
 
 Il secondo argomento deve essere una directory inesistente. Usare percorsi assoluti o
@@ -32,7 +32,10 @@ Solo nella copia viene svuotata la costante fallback YouTube: senza chiave ricav
 pagina alcune anteprime potrebbero non funzionare. Niente workflow, storia, metadati IDE,
 handover, log, script release, submodule, archivi DV7 (lasciare disattivato), AAR, JAR,
 TTF, classi o fixture PKCS#12. SubtitleCredentialScopeTest richiede una nuova fixture privata.
-Restano i PNG risorsa/branding revisionati del tree fissato e i due certificati CA pubblici.
+Restano i PNG e gli XML launcher Kestrel; il generatore non è automatico, richiede
+Pillow e Inter ripristinato e sovrascrive le risorse. Fissare anche Pillow prima
+di confrontare rigenerazioni. `docs/BUILD.md` documenta il contratto di firma,
+non autorizza build o distribuzione. I test statici non richiedono Gradle.
 I profili testuali sono conservati. Alcuni link della documentazione originale non sono validi.
 
 ## Bootstrap separato, solo per una copia di build privata
@@ -43,12 +46,15 @@ verificarlo con `git -C /path/NuvioTV cat-file -t 4cb3e3492a1e17a911702e74926bed
 (`commit`). Non serve fare checkout. Dalla root della copia di build:
 
 ```sh
-python -B tools/bootstrap.py --apply --repo /path/NuvioTV
-python -B tools/bootstrap.py --check
+python -I -B tools/bootstrap.py --apply --repo /path/NuvioTV
+python -I -B tools/bootstrap.py --check
 ```
 
 Nessun download o fallback. Il manifest indipendente elenca SHA-256, byte e percorso di
-14 AAR (incluse varianti full, escluso lib-ui), wrapper JAR e tre font. Tutti i blob sono
+14 AAR (incluse varianti full, escluso lib-ui), wrapper JAR, tre font, 9 PNG,
+29 SVG, vettore Trakt XML, due PEM (hash dei byte PEM, non DER) e 22 sorgenti
+elencati in NOTICE.md. La copia pulita non è compilabile da sola. I percorsi di
+bootstrap sono esclusi anche nel .gitignore generato. Tutti i blob sono
 verificati prima della scrittura esclusiva. `--check` è in sola lettura e fallisce anche
 per voci impreviste in app/libs. Non ripetere apply: se un'operazione fallisce scartare
 la copia parziale e ripartire in una nuova directory. Non distribuire la copia di build.
@@ -62,12 +68,27 @@ Usare una cartella temporanea privata nuova, senza oggetti condivisi. Esempio Ba
 ```sh
 tmp=$(mktemp -d) || exit 1
 GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --no-checkout --depth 1 --branch 1.1.1 https://github.com/NuvioMedia/NuvioTV.git "$tmp/public" || exit 1
-NUVIO_PUBLIC_CLONE="$tmp/public" python -B tools/test_export.py -v
+NUVIO_PUBLIC_CLONE="$tmp/public" python -I -B -m unittest discover -s tools -p test_export.py -v
 ```
 
 Su Git Bash convertire il percorso con `cygpath -w`. Il test controlla origin, HEAD
 e tag e avvia il bootstrap esportato con Python isolato, prima apply poi check.
 Senza variabile il test con clone pubblico viene saltato; gli altri sono offline.
+
+## Aggiornamento sul branch consolidato
+
+1. Fissare lo SHA completo del commit sorgente consolidato, non il nome del branch.
+   Confrontare `git ls-tree -r` dei due commit (candidato e upstream) per ogni
+   percorso del manifest: solo blob 100644 identici. Se modificato, fermarsi:
+   riesaminare e classificare il nuovo sorgente/asset, non ripristinare Nuvio sopra
+   file Kestrel. Verificare anche LICENSE, NOTICE, licenze font e attribuzioni in app.
+2. Per variazioni approvate verificare da clone indipendente dimensione e SHA-256
+   di `git cat-file blob <oid>` senza conversioni. Aggiornare le righe del manifest,
+   poi PIN in bootstrap.py, inventario e documentazione (base, modifiche e date).
+3. Dopo review aggiornare BASE e i soli digest KIT interessati in export.py
+   (inclusi manifest e bootstrap; SHA-256 dei byte con CRLF convertito in LF).
+   Ripetere suite isolata, prova con clone e confronto dello snapshot prima/dopo
+   bootstrap. Non sostituire i pin per far passare un test fallito.
 
 ## Prima di un eventuale rilascio
 

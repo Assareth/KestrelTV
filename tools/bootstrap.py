@@ -9,7 +9,7 @@ from pathlib import Path
 
 UPSTREAM = '4cb3e3492a1e17a911702e74926bedecd593edea'
 MANIFEST = Path(__file__).absolute().with_name('upstream.sha256')
-PIN = '5f3375f5bdc95a9566e5d52ec159b58798946e9d03af6a6b85120e1c352a0c38'
+PIN = 'eabaef64a9e5e50a4b496c396893507eb251ee5956e2819a9c4103e4925a390f'
 
 
 def guard(path):
@@ -95,7 +95,7 @@ def bootstrap(root, repo=None):
     if repo is None:
         for name, path in paths.items():
             verify(path.read_bytes(), *expected[name])
-        return
+        return len(paths)
     if any(path.exists() for path in paths.values()):
         raise FileExistsError('refusing existing dependencies')
     entries = tree(repo, UPSTREAM)
@@ -109,6 +109,7 @@ def bootstrap(root, repo=None):
         pending[path] = data
     for path, data in pending.items():
         create(path, data)
+    return len(pending)
 
 
 def main():
@@ -120,8 +121,8 @@ def main():
     args = parser.parse_args()
     if args.apply != bool(args.repo):
         parser.error('use --check or --apply --repo LOCAL_REPOSITORY')
-    bootstrap(guard(MANIFEST).parent.parent, args.repo)
-    print('18 dependencies verified')
+    count = bootstrap(guard(MANIFEST).parent.parent, args.repo)
+    print(f'{count} dependencies verified')
 
 
 if __name__ == '__main__':

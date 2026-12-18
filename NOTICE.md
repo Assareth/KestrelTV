@@ -7,7 +7,18 @@ branding, configurazione build e firma, modifiche applicative e test. L'export
 rimuove il valore fallback in `InAppYouTubeExtractor.kt` e aggiunge il kit privato.
 Questo inventario non concede diritti su marchi o componenti di terzi.
 
-## Codice presente
+## Codice e attribuzioni
+
+Il [manifest](tools/upstream.sha256) identifica anche 22 sorgenti **assenti** dalla
+copia pulita: i 14 Java di `dvmkv`, i cinque Java e `ffmpeg_jni.cc` del decoder,
+`CustomDefaultTrackNameProvider.kt` e `BlurTransformation.kt`. Identici a Nuvio
+per percorso, modo e blob, non sono nuove implementazioni Kestrel. Gli adattamenti
+Media3/Kodi descritti sotto sono già a monte. Mancano revisioni certe della base
+Media3 e, per alcuni helper dvmkv, intestazioni o provenienza precisa (es. DtsUtil
+si dichiara vendorizzato). Si ripristinano insieme solo nella copia privata.
+Restano nel kit le licenze, il NOTICE del modulo, i file di build e i test.
+Verificare anche i relativi script e CMake Apache rimasti nello snapshot.
+
 
 - [Apache License 2.0](licenses/Apache-2.0.txt), [testo ASF](https://www.apache.org/licenses/LICENSE-2.0.txt).
   The Android Open Source Project: intestazioni 2016, 2019, 2021 e 2022 nel
@@ -37,14 +48,18 @@ Questo inventario non concede diritti su marchi o componenti di terzi.
 Confronto dei blob con il tag pubblico, non una verifica di titolarità:
 
 - 90 PNG aggiunti o modificati (branding Kestrel, `assets/brand`, `assets/nuviotv.png`,
-  loghi, launcher e banner sotto `res`); vedere `scripts/branding` e `FONT_LICENSE.md`.
-- 9 PNG invariati: `ic_chevron_compact_left`, `introdb_favicon`, `mdblist_audience*`
+  loghi, launcher e banner sotto `res`) e sei XML adaptive launcher modificati:
+  conservati byte per byte dalla base Kestrel, anche dove il nome è storico.
+  Vedere `scripts/branding` e `FONT_LICENSE.md`. Confermare origine e diritti
+  del lavoro grafico prima del rilascio, inclusi eventuali elementi derivati.
+- Solo bootstrap privato (non nello snapshot):
+  9 PNG invariati: `ic_chevron_compact_left`, `introdb_favicon`, `mdblist_audience*`
   (3), `mdblist_metacritic`, `nuvio_text`, `rating_tmdb`, `jellyfin_logo`.
   29 SVG invariati in `res/raw`: `ic_player_*`, `sidebar_*`, `library_add_plus`,
   `trailer_play_button`, `emby_*`, `imdb_*`, `mdblist_*`, `simkl_*`, `trakt_*`.
-  Includere nella verifica anche `drawable/trakt_logo_wordmark.xml`, icone XML e
-  vettori in codice. Diritti su artwork, icone e marchi da chiarire prima di pubblicare.
-- `res/raw/isrgrootx1.pem` e `isrg_root_x2.pem`: impronte SHA-256 DER confrontate
+  Anche `drawable/trakt_logo_wordmark.xml` è invariato e solo nel bootstrap.
+  Verificare separatamente i vettori in codice rimasti nella copia pulita.
+- Solo bootstrap: certificati CA pubblici `res/raw/isrgrootx1.pem` e `isrg_root_x2.pem`: impronte SHA-256 DER confrontate
   con Let's Encrypt [X1](https://letsencrypt.org/certs/isrgrootx1.pem) e
   [X2](https://letsencrypt.org/certs/isrg-root-x2.pem). Identità, non prova dei termini.
 - I TTF non sono esportati. I tre file di `tools/upstream.sha256` ripristinati
@@ -59,6 +74,7 @@ Confronto dei blob con il tag pubblico, non una verifica di titolarità:
 
 ## APK: distribuzione bloccata separatamente
 
+Verificare anche la redistribuzione di artwork, marchi, certificati e codice ripristinati.
 I testi nel repository non entrano automaticamente nell'APK. Occorrono licenze e
 avvisi leggibili (anche OFL), inventario Maven e transitivo e, per ABI, hash delle
 librerie realmente confezionate dopo `pickFirsts`. Servono sorgenti corrispondenti,
