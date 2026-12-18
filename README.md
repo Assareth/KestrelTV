@@ -25,7 +25,7 @@ Compared to upstream `1.1.1`, KestrelTV applies **75 commits across 336 files**:
 
 ## Project Status & Verification Scope
 
-> **Verification scope:** All metrics reported below come from static codebase analysis, deterministic policy tables (`PerformancePolicyTable`, `ResultCaches`, `NuvioMotion`), Gradle build artifacts (`assembleFullDebug`), and the JVM unit-test suite (`2,735` tests).
+> **Verification scope:** All metrics reported below come from static codebase analysis, deterministic policy tables (`PerformancePolicyTable`, `ResultCaches`, `NuvioMotion`), Gradle build artifacts (`assembleFullDebug`), the JVM unit-test suite (`2,737` tests), and real-device measurements on a Sony BRAVIA KD-50X72K (see Table 5).
 >
 > Installation on physical TV hardware or emulators, live FPS, wall-clock cold-start latency, DRM, D-pad behaviour, and native decoder memory RSS are **NOT TESTED** for this fork in this repository.
 
@@ -129,6 +129,45 @@ flowchart LR
 | `app-full-universal-debug.apk` | `156,954,554` bytes (`149.68 MiB`) | Multi-ABI universal APK (includes Media3, FFmpeg, libmpv, libass) |
 | JVM unit tests (`:app:testFullDebugUnitTest`) | `2,734` passed · `1` skipped · `0` failed (`2,735` total) | `400` test files (up from `370` in `1.1.1`); 1 skipped in `FrameRateUtilsAfrTest` |
 | Python branding & signing checks (`scripts/tests`) | All tests passing | Covers branding assets, README rules, and release signing configuration |
+
+### Table 5 — Real-Device Benchmark: Sony BRAVIA `KD-50X72K` (MediaTek m7332, 1.65 GiB RAM, Android TV 11, 32-bit ARMv7)
+
+Measured with `adb shell dumpsys gfxinfo` / `dumpsys meminfo` on a physical TV while navigating with the D-pad. "Before" is the stock `assembleFullDebug` build; "After" is the R8-minified `assembleFullBenchmark` build with ART Baseline Profile (`cmd package compile -m speed-profile`) plus the fixes below.
+
+| Metric | Before (debug APK) | After (R8 + ART + fixes) | Change |
+| --- | ---: | ---: | ---: |
+| 90th percentile frame time | `77 ms` | `48 ms` | `-37.7%` |
+| 95th percentile frame time | `150 ms` | `53 ms` | `-64.7%` |
+| 99th percentile frame time | `550 ms` | `53 ms` | `-90.4%` |
+| App memory (PSS) | `214.6 MB` | `133.2 MB` | `-37.9%` |
+| Native heap | `50.0 MB` | `16.5 MB` | `-67.0%` |
+| Java heap | `24.7 MB` | `15.8 MB` | `-36.0%` |
+| Code in RAM | `62.3 MB` | `37.5 MB` | `-39.8%` |
+| zRAM swap (PSS) | `5.1 MB` | `0.16 MB` | `-96.7%` |
+| Trakt `IOException` log spam when disconnected | recurring | `0` | eliminated |
+| Live JIT compiler stalls | present | `0` | eliminated |
+
+```mermaid
+xychart-beta
+    title "Frame time percentiles on Sony KD-50X72K (ms, lower is better)"
+    x-axis ["p90", "p95", "p99"]
+    y-axis "ms" 0 --> 600
+    bar [77, 150, 550]
+    bar [48, 53, 53]
+```
+
+> Bars: first series = before, second series = after.
+
+**What changed**
+
+- **Player:** controls overlay no longer recomposes on every playback tick; scrub previews no longer copy the full UI state; closed subtitle menu does no work; sidecar subtitles use binary search; low-RAM `DefaultLoadControl` buffer cap.
+- **Browse / details / streams:** no ExoPlayer instantiated on opening a title without a trailer; stream sorting and grouping run off the main thread; fewer badge-driven recompositions; bounded image decode sizes; removed unneeded offscreen compositing layers.
+- **Build:** release-like R8 + ART profile instead of the debug build.
+- **Stability:** ProGuard keep rules for Gson/`@Serializable` models in `data.local` and `core.sync` (without them R8 renamed fields and profile switching crashed).
+
+**Known device finding:** on this MediaTek Mali GPU, enabling Coil hardware bitmaps caused GPU frame stalls, so `allowHardware(false)` is kept. After the final fix the GPU percentiles were `10 / 17 / 19 / 21 ms` (p50/p90/p95/p99) with no multi-second GPU stalls.
+
+> **Scope note:** these numbers come from a single device and a scripted D-pad session, not a statistical benchmark suite. Results will vary by device, content and addon set.
 
 ---
 
