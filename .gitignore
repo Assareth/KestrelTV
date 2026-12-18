@@ -1,3 +1,24 @@
+# Signing material, local secrets and build artifacts (never commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing.properties
+.env
+.env.*
+credentials.json
+service-account.json
+google-services.json
+.idea/
+*.apk
+*.aab
+*.apks
+*.xapk
+*.perfetto-trace
+
 *.iml
 .gradle
 /local.properties
