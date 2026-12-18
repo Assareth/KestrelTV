@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -269,7 +270,7 @@ fun ModernHomeContent(
     var lastRequestedTrailerFocusKey by remember { mutableStateOf<String?>(null) }
     val expandedCatalogFocusKey = remember { mutableStateOf<String?>(null) }
     val focusedHeroMediaNonce = remember { mutableIntStateOf(0) }
-    var endedCollectionHeroVideoPlaybackKey by remember { mutableStateOf<String?>(null) }
+    val collectionPlayback = remember { CollectionHeroPlayback() }
     val expansionInteractionNonce = remember { mutableIntStateOf(0) }
 
     // Improved Back navigation: when focused item is not the first in a row,
@@ -867,19 +868,20 @@ fun ModernHomeContent(
                         !heroTrailerUrlsState.value.first.isNullOrBlank()
                 }
             }
+            val collectionAllowed = uiEffectsPolicy.autoTrailerAllowed
+            SideEffect { collectionPlayback.onPolicyChanged(collectionHeroVideoPlaybackKey, collectionAllowed) }
             val shouldPlayCollectionHeroVideoState = remember(
                 isScrollStoppedState,
                 collectionHeroVideoUrl,
                 collectionHeroVideoPlaybackKey,
-                endedCollectionHeroVideoPlaybackKey,
+                collectionAllowed,
                 isSidebarExpanded
             ) {
                 derivedStateOf {
                     isScrollStoppedState.value &&
                         !isSidebarExpanded.value &&
                         !collectionHeroVideoUrl.isNullOrBlank() &&
-                        collectionHeroVideoPlaybackKey != null &&
-                        endedCollectionHeroVideoPlaybackKey != collectionHeroVideoPlaybackKey
+                        collectionPlayback.canPlay(collectionHeroVideoPlaybackKey, collectionAllowed)
                 }
             }
             val heroMediaDataState = remember(shouldPlayCollectionHeroVideoState, collectionHeroVideoUrl, heroTrailerUrlsState, collectionHeroVideoPlaybackKey) {
@@ -1111,10 +1113,10 @@ fun ModernHomeContent(
             val shouldPlayCollectionHeroVideoUpdated by rememberUpdatedState(shouldPlayCollectionHeroVideoState.value)
             val heroTrailerFirstFrameRenderedUpdated by rememberUpdatedState(heroTrailerFirstFrameRendered)
 
-            val onTrailerEndedLambda = remember {
+            val onTrailerEndedLambda = remember(shouldPlayCollectionHeroVideoState, collectionHeroVideoPlaybackKey) {
                 {
                     if (shouldPlayCollectionHeroVideoState.value && collectionHeroVideoPlaybackKey != null) {
-                        endedCollectionHeroVideoPlaybackKey = collectionHeroVideoPlaybackKey
+                        collectionPlayback.suppress(collectionHeroVideoPlaybackKey)
                     } else {
                         expandedCatalogFocusKey.value = null
                     }
