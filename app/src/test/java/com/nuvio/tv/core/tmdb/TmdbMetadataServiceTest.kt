@@ -1,5 +1,8 @@
 package com.nuvio.tv.core.tmdb
 
+import com.nuvio.tv.core.performance.MemoryPressure
+import com.nuvio.tv.core.performance.PerformanceTier
+import com.nuvio.tv.core.performance.ResultCaches
 import com.nuvio.tv.data.remote.api.TmdbAggregateCastMember
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbAggregateRole
@@ -49,6 +52,56 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TmdbMetadataServiceTest {
+    @Test
+    fun oversizedSeasonIsReturnedButNotRetained() = runTest {
+        val api = mockk<TmdbApi>()
+        val episodes = (1..513).map { TmdbEpisode(episodeNumber = it, name = "Episode $it") }
+        coEvery { api.getTvSeasonDetails(any(), any(), any(), any()) } returns
+            Response.success(TmdbSeasonResponse(seasonNumber = 1, episodes = episodes))
+        val caches = ResultCaches()
+        caches.resize(PerformanceTier.ULTRA_LITE, MemoryPressure.NONE)
+        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), caches)
+        repeat(2) { assertEquals(513, service.fetchEpisodeEnrichment("42", listOf(1), "en").size) }
+        coVerify(exactly = 2) { api.getTvSeasonDetails(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun enrichmentLruPreservesLanguagesAndOriginalTitleUntilEvicted() =
+        runTest {
+            val api = mockk<TmdbApi>()
+            val calls = AtomicInteger()
+            coEvery { api.getMovieDetails(any(), any(), any()) } answers {
+                calls.incrementAndGet()
+                Response.success(TmdbDetailsResponse(id = 10, originalTitle = "Original", runtime = 100))
+            }
+            coEvery { api.getMovieCredits(any(), any(), any()) } returns Response.success(TmdbCreditsResponse())
+            coEvery { api.getMovieImages(any(), any(), any()) } returns Response.success(TmdbImagesResponse())
+            coEvery { api.getMovieReleaseDates(any(), any()) } returns Response.success(TmdbMovieReleaseDatesResponse())
+            coEvery { api.getMovieVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 10))
+
+            val caches = ResultCaches()
+            caches.resize(PerformanceTier.ULTRA_LITE, MemoryPressure.NONE)
+            val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), caches)
+
+            suspend fun load(
+                id: Int,
+                language: String = "en",
+            ) = service.fetchEnrichment(id.toString(), ContentType.MOVIE, language)
+            load(1)
+            load(1, "it")
+            val before = calls.get()
+            load(1)
+            assertEquals(before, calls.get())
+            assertTrue(before >= 2)
+            assertEquals("Original", service.cachedOriginalTitle("1", ContentType.MOVIE))
+            for (id in 2..500) load(id)
+            assertNull(service.cachedOriginalTitle("1", ContentType.MOVIE))
+            val after = calls.get()
+            load(1)
+            assertTrue(calls.get() > after)
+            caches.resize(PerformanceTier.BALANCED, MemoryPressure.CRITICAL)
+            assertNull(service.cachedOriginalTitle("1", ContentType.MOVIE))
+        }
 
     @Test
     fun `fetchEnrichment maps tmdb ids onto production and network companies`() = runTest {
@@ -166,7 +219,8 @@ class TmdbMetadataServiceTest {
         }
         coEvery { api.getMovieVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 10))
 
-        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler))
+        val caches = ResultCaches()
+        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), caches)
 
         val first = async { service.fetchEnrichment(tmdbId = "10", contentType = ContentType.MOVIE, language = "en") }
         val second = async { service.fetchEnrichment(tmdbId = "10", contentType = ContentType.MOVIE, language = "en") }
@@ -174,6 +228,7 @@ class TmdbMetadataServiceTest {
         advanceUntilIdle()
         assertEquals(1, detailsCalls)
 
+        caches.resize(PerformanceTier.LITE, MemoryPressure.CRITICAL)
         gate.complete(Unit)
         val results = awaitAll(first, second)
 
