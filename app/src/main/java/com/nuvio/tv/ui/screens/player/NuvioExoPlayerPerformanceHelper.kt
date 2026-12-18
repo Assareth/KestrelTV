@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import com.nuvio.tv.core.performance.PhysicalRam
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
 
@@ -178,6 +179,7 @@ object NuvioExoPlayerPerformanceHelper {
      */
     fun clearCache() {
         cachedDevicePhysicalRamBytes = 0L
+        PhysicalRam.activityManagerTotalBytes = 0L
     }
 
     /**
@@ -192,6 +194,7 @@ object NuvioExoPlayerPerformanceHelper {
             val memoryInfo = android.app.ActivityManager.MemoryInfo()
             activityManager.getMemoryInfo(memoryInfo)
             if (memoryInfo.totalMem > 0L) {
+                PhysicalRam.activityManagerTotalBytes = memoryInfo.totalMem
                 cachedDevicePhysicalRamBytes = memoryInfo.totalMem
                 return memoryInfo.totalMem
             }
