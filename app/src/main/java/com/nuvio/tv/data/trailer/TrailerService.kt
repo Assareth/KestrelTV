@@ -1,6 +1,10 @@
 package com.nuvio.tv.data.trailer
 
 import android.util.Log
+import com.nuvio.tv.core.performance.PerformanceRuntime
+import com.nuvio.tv.core.performance.ResultCache
+import com.nuvio.tv.core.performance.ResultCaches
+import com.nuvio.tv.core.performance.ResultKind
 import com.nuvio.tv.core.player.TrailerVideoPolicy
 import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
@@ -25,6 +29,8 @@ import kotlinx.coroutines.withContext
 private const val TAG = "TrailerService"
 private const val TMDB_TRAILER_FALLBACK_LANGUAGE = "en-US"
 private val YOUTUBE_SOURCE_CACHE_TTL: Duration = Duration.ofHours(3)
+private val NEGATIVE_TTL = Duration.ofMinutes(5)
+private val URL_EXPIRY = Regex("""(?:/expire/|[?&]expire=)(\d+)(?=[/?&#]|$)""")
 private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
 private const val MAX_YOUTUBE_CANDIDATES = 3
 
@@ -42,6 +48,7 @@ class TrailerService(
     private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val tmdbService: TmdbService,
     private val clock: Clock = Clock.systemUTC(),
+    caches: ResultCaches = ResultCaches(),
     private val maxTrailerVideoHeight: suspend () -> Int = { Int.MAX_VALUE }
 ) {
     @Inject
@@ -51,7 +58,8 @@ class TrailerService(
         inAppYouTubeExtractor: InAppYouTubeExtractor,
         tmdbSettingsDataStore: TmdbSettingsDataStore,
         tmdbService: TmdbService,
-        trailerSettingsDataStore: TrailerSettingsDataStore
+        trailerSettingsDataStore: TrailerSettingsDataStore,
+        runtime: PerformanceRuntime
     ) : this(
         trailerApi = trailerApi,
         tmdbApi = tmdbApi,
@@ -59,17 +67,15 @@ class TrailerService(
         tmdbSettingsDataStore = tmdbSettingsDataStore,
         tmdbService = tmdbService,
         clock = Clock.systemUTC(),
+        caches = runtime.resultCaches,
         maxTrailerVideoHeight = trailerHeightCap(trailerSettingsDataStore)
     )
 
-    // Cache: "title|year|tmdbId|type|maxHeight" -> trailer playback source (NEGATIVE_CACHE sentinel for misses).
-    // The height is part of the key so toggling 4K trailers takes effect without a restart.
-    private val cache = ConcurrentHashMap<String, TrailerPlaybackSource>()
-    private val NEGATIVE_CACHE = TrailerPlaybackSource(videoUrl = "")
-    // Time-bound cache: youtubeVideoId -> resolved playback source (success-only)
-    private val youtubeSourceCache = ConcurrentHashMap<String, CachedTrailerPlaybackSource>()
+    // Both levels retain the same deadline, even when a title reuses an older extraction.
+    private val cache = caches.create<CachedTrailerPlaybackSource>(ResultKind.TRAILER)
+    private val youtubeSourceCache = caches.create<CachedTrailerPlaybackSource>(ResultKind.TRAILER)
     // Extractions running right now, by the same key as youtubeSourceCache
-    private val inFlightYoutubeSources = ConcurrentHashMap<String, CompletableDeferred<TrailerPlaybackSource?>>()
+    private val inFlightYoutubeSources = ConcurrentHashMap<String, CompletableDeferred<CachedTrailerPlaybackSource?>>()
 
     /**
      * True while YouTube is refusing requests. A missing trailer then says nothing about the
@@ -105,18 +111,14 @@ class TrailerService(
 
         val cacheKey = "$title|$year|$tmdbId|$type|${maxTrailerVideoHeight()}"
 
-        cache[cacheKey]?.let { cached ->
-            val hit = cached !== NEGATIVE_CACHE
-            Log.d(TAG, "Cache hit for $cacheKey: $hit")
-            return@withContext if (hit) cached else null
-        }
+        cache.validEntry(cacheKey)?.let { return@withContext it.playbackSource }
 
         try {
             Log.d(TAG, "Searching trailer: title=$title, year=$year, tmdbId=$tmdbId, type=$type")
 
             // TMDB-first path. Gated on `useTrailers` above so the
             // user's toggle in TMDB enrichment settings is honored.
-            val tmdbSource = getTrailerPlaybackSourceFromTmdbId(
+            val tmdbSource = resolveTmdbEntry(
                 tmdbId = tmdbId,
                 type = type,
                 title = title,
@@ -125,22 +127,21 @@ class TrailerService(
             )
             if (tmdbSource != null) {
                 cache[cacheKey] = tmdbSource
-                return@withContext tmdbSource
+                return@withContext tmdbSource.playbackSource
             }
             Log.w(TAG, "TMDB path exhausted; no YouTube trailer key resolved for backend /trailer fallback")
             // Only cache negative result if tmdbId was available — if null, enrichment
             // may not have completed yet and a retry with tmdbId could succeed. A miss while
             // YouTube is rate limiting says nothing about the title, so it isn't cached either.
             if (tmdbId != null && !inAppYouTubeExtractor.isRateLimited()) {
-                cache[cacheKey] = NEGATIVE_CACHE
+                cache[cacheKey] = CachedTrailerPlaybackSource(null, clock.instant().plus(NEGATIVE_TTL))
             }
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             // The detail screen cancels the previous trailer job every time it starts a new
             // one, so this is routine. Swallowing it returned null, which the caller cannot
             // tell apart from "this title has no trailer" -- it wrote that null over a URL a
-            // later job had already resolved, and the NEGATIVE_CACHE line above pinned the
-            // miss for the rest of the process, so the trailer button stayed gone.
+            // later job had already resolved, and the negative cache pinned the miss, so the trailer button stayed gone.
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching trailer for $title: ${e.message}", e)
@@ -202,7 +203,15 @@ class TrailerService(
         title: String? = null,
         year: String? = null,
         languageOverride: String? = null
-    ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
+    ): TrailerPlaybackSource? = resolveTmdbEntry(tmdbId, type, title, year, languageOverride)?.playbackSource
+
+    private suspend fun resolveTmdbEntry(
+        tmdbId: String?,
+        type: String?,
+        title: String?,
+        year: String?,
+        languageOverride: String?
+    ): CachedTrailerPlaybackSource? = withContext(Dispatchers.IO) {
         val numericTmdbId = tmdbId?.toIntOrNull() ?: return@withContext null
         val mediaType = normalizeTmdbMediaType(type)
         val tmdbLanguage = languageOverride ?: getPreferredTmdbTrailerLanguage()
@@ -236,7 +245,7 @@ class TrailerService(
             )
 
             val youtubeUrl = "https://www.youtube.com/watch?v=$key"
-            val source = getTrailerPlaybackSourceFromYouTubeUrl(
+            val source = resolveYoutubeEntry(
                 youtubeUrl = youtubeUrl,
                 title = title,
                 year = year
@@ -261,7 +270,13 @@ class TrailerService(
         youtubeUrl: String,
         title: String? = null,
         year: String? = null
-    ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
+    ): TrailerPlaybackSource? = resolveYoutubeEntry(youtubeUrl, title, year)?.playbackSource
+
+    private suspend fun resolveYoutubeEntry(
+        youtubeUrl: String,
+        title: String?,
+        year: String?
+    ): CachedTrailerPlaybackSource? = withContext(Dispatchers.IO) {
         try {
             val maxHeight = maxTrailerVideoHeight()
             val youtubeKey = extractYouTubeVideoId(youtubeUrl)
@@ -269,14 +284,14 @@ class TrailerService(
             val sourceCacheKey = youtubeKey?.takeIf { it.isNotBlank() }?.let { "$it|$maxHeight" }
                 ?: return@withContext resolveYouTubeSource(youtubeUrl, null, maxHeight, title, year)
 
-            getValidCachedYoutubeSource(sourceCacheKey)?.let { cached ->
+            youtubeSourceCache.validEntry(sourceCacheKey)?.let { cached ->
                 Log.d(TAG, "YouTube cache hit for key=${obfuscateYoutubeKey(youtubeKey.orEmpty())}")
                 return@withContext cached
             }
 
             resolveYouTubeSourceOnce(sourceCacheKey) {
                 // Re-check: another caller may have just finished this video.
-                getValidCachedYoutubeSource(sourceCacheKey)
+                youtubeSourceCache.validEntry(sourceCacheKey)
                     ?: resolveYouTubeSource(youtubeUrl, sourceCacheKey, maxHeight, title, year)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -295,10 +310,10 @@ class TrailerService(
      */
     private suspend fun resolveYouTubeSourceOnce(
         sourceCacheKey: String,
-        resolve: suspend () -> TrailerPlaybackSource?
-    ): TrailerPlaybackSource? {
+        resolve: suspend () -> CachedTrailerPlaybackSource?
+    ): CachedTrailerPlaybackSource? {
         while (true) {
-            val pending = CompletableDeferred<TrailerPlaybackSource?>()
+            val pending = CompletableDeferred<CachedTrailerPlaybackSource?>()
             val inFlight = inFlightYoutubeSources.putIfAbsent(sourceCacheKey, pending)
             if (inFlight == null) {
                 try {
@@ -325,23 +340,16 @@ class TrailerService(
         maxHeight: Int,
         title: String?,
         year: String?
-    ): TrailerPlaybackSource? {
+    ): CachedTrailerPlaybackSource? {
         Log.d(TAG, "Attempting in-app YouTube extraction for ${summarizeUrl(youtubeUrl)}")
         val localSource = inAppYouTubeExtractor.extractPlaybackSource(youtubeUrl, maxHeight)
         if (localSource != null) {
-            if (sourceCacheKey != null) {
-                youtubeSourceCache[sourceCacheKey] = CachedTrailerPlaybackSource(
-                    playbackSource = localSource,
-                    cachedAt = Instant.now(clock),
-                    expiresAt = extractUrlExpireInstant(localSource)
-                )
-            }
             Log.d(
                 TAG,
                 "Using in-app YouTube source for ${summarizeUrl(youtubeUrl)} " +
                     "(audioPresent=${!localSource.audioUrl.isNullOrBlank()})"
             )
-            return localSource
+            return cacheSource(sourceCacheKey, localSource)
         }
 
         // Fallback to remote trailer resolver if in-app extraction fails.
@@ -356,15 +364,8 @@ class TrailerService(
         if (!isValidUrl(fallbackUrl)) return null
 
         val fallbackSource = TrailerPlaybackSource(videoUrl = fallbackUrl)
-        if (sourceCacheKey != null) {
-            youtubeSourceCache[sourceCacheKey] = CachedTrailerPlaybackSource(
-                playbackSource = fallbackSource,
-                cachedAt = Instant.now(clock),
-                expiresAt = extractUrlExpireInstant(fallbackSource)
-            )
-        }
         Log.d(TAG, "Using backend fallback source for ${summarizeUrl(youtubeUrl)}")
-        return fallbackSource
+        return cacheSource(sourceCacheKey, fallbackSource)
     }
 
     /**
@@ -466,36 +467,31 @@ class TrailerService(
         return "***${key.takeLast(4)}"
     }
 
-    private fun getValidCachedYoutubeSource(youtubeKey: String): TrailerPlaybackSource? {
-        val cached = youtubeSourceCache[youtubeKey] ?: return null
-        val now = Instant.now(clock)
-
-        // Use URL expire timestamp if available, otherwise fall back to TTL
-        val expired = cached.expiresAt?.let { now.isAfter(it) }
-            ?: (Duration.between(cached.cachedAt, now) > YOUTUBE_SOURCE_CACHE_TTL)
-
-        if (!expired) {
-            return cached.playbackSource
-        }
-
-        youtubeSourceCache.remove(youtubeKey, cached)
+    private fun ResultCache<CachedTrailerPlaybackSource>.validEntry(key: String): CachedTrailerPlaybackSource? {
+        val entry = this[key] ?: return null
+        if (clock.instant() < entry.expiresAt) return entry
+        remove(key, entry)
         return null
+    }
+
+    private fun cacheSource(key: String?, source: TrailerPlaybackSource): CachedTrailerPlaybackSource? {
+        val now = clock.instant()
+        var deadline = now.plus(YOUTUBE_SOURCE_CACHE_TTL)
+        for (url in listOfNotNull(source.videoUrl, source.audioUrl)) {
+            for (match in URL_EXPIRY.findAll(url)) {
+                val epoch = match.groupValues[1].toLongOrNull() ?: continue
+                if (epoch <= now.epochSecond) return null
+                if (epoch <= deadline.epochSecond) deadline = Instant.ofEpochSecond(epoch)
+            }
+        }
+        val entry = CachedTrailerPlaybackSource(source, deadline)
+        if (key != null) youtubeSourceCache[key] = entry
+        return entry
     }
 
     fun clearCache() {
         cache.clear()
         youtubeSourceCache.clear()
-    }
-
-    /**
-     * Extracts the YouTube URL expiration timestamp from the `/expire/EPOCH/` path segment.
-     */
-    private fun extractUrlExpireInstant(source: TrailerPlaybackSource): Instant? {
-        val url = source.videoUrl
-        val expireRegex = Regex("/expire/(\\d+)/")
-        val match = expireRegex.find(url) ?: return null
-        val epoch = match.groupValues[1].toLongOrNull() ?: return null
-        return Instant.ofEpochSecond(epoch)
     }
 
     private fun extractYouTubeVideoId(input: String): String? {
@@ -542,9 +538,8 @@ class TrailerService(
     }
 
     private data class CachedTrailerPlaybackSource(
-        val playbackSource: TrailerPlaybackSource,
-        val cachedAt: Instant,
-        val expiresAt: Instant? = null
+        val playbackSource: TrailerPlaybackSource?,
+        val expiresAt: Instant
     )
 }
 

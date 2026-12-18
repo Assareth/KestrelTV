@@ -1,6 +1,11 @@
 package com.nuvio.tv.data.trailer
 
 import android.util.Log
+import com.nuvio.tv.core.performance.MemoryPressure
+import com.nuvio.tv.core.performance.PerformanceTier
+import com.nuvio.tv.core.performance.ResultCaches
+import java.time.Clock
+import java.time.Instant
 import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.data.remote.api.TmdbApi
@@ -40,7 +45,12 @@ class TrailerServiceRateLimitTest {
     private val trailerApi = mockk<TrailerApi>()
     private val tmdbApi = mockk<TmdbApi>()
     private val extractor = mockk<InAppYouTubeExtractor>()
+    private val caches = ResultCaches()
+    private val clock = mockk<Clock>()
+    private var now = Instant.EPOCH
     private val service = TrailerService(
+        caches = caches,
+        clock = clock,
         trailerApi = trailerApi,
         tmdbApi = tmdbApi,
         inAppYouTubeExtractor = extractor,
@@ -52,6 +62,7 @@ class TrailerServiceRateLimitTest {
 
     @Before
     fun setUp() {
+        every { clock.instant() } answers { now }
         mockkStatic(Log::class)
         every { Log.d(any<String>(), any<String>()) } returns 0
         every { Log.w(any<String>(), any<String>()) } returns 0
@@ -68,6 +79,63 @@ class TrailerServiceRateLimitTest {
     @After
     fun tearDown() {
         unmockkStatic(Log::class)
+    }
+
+    @Test
+    fun bothLevelsEvictColdKeysAndClearOnCriticalPressure() = runTest {
+        coEvery { tmdbApi.getMovieVideos(any(), any(), any()) } answers {
+            val id = firstArg<Int>()
+            Response.success(TmdbVideosResponse(id = id, results = listOf(trailer(id))))
+        }
+        var extractions = 0
+        coEvery { extractor.extractPlaybackSource(any(), any()) } answers {
+            TrailerPlaybackSource("https://cdn/${++extractions}")
+        }
+        suspend fun load(id: Int) = service.getTrailerPlaybackSource("Movie $id", tmdbId = "$id", type = "movie")
+        repeat(1000) { assertNotNull(load(it + 1)) }
+        assertEquals("https://cdn/1000", load(1000)?.videoUrl)
+        assertEquals("https://cdn/1001", load(1)?.videoUrl)
+        caches.resize(PerformanceTier.LITE, MemoryPressure.CRITICAL)
+        assertEquals("https://cdn/1002", load(1)?.videoUrl)
+        assertEquals("https://cdn/1003", load(1)?.videoUrl)
+    }
+
+    @Test
+    fun titleCannotExtendAnEarlierExtractionDeadline() = runTest {
+        coEvery { tmdbApi.getMovieVideos(any(), any(), any()) } returns
+            Response.success(TmdbVideosResponse(id = 123, results = listOf(trailer(1))))
+        val first = TrailerPlaybackSource("https://cdn/first")
+        val second = TrailerPlaybackSource("https://cdn/second")
+        coEvery { extractor.extractPlaybackSource(any(), any()) } returnsMany listOf(first, second)
+        assertEquals(first, service.getTrailerPlaybackSourceFromYouTubeUrl("https://youtu.be/${trailer(1).key}"))
+        now = now.plusSeconds(10799)
+        assertEquals(first, lookup())
+        now = now.plusSeconds(1)
+        assertEquals(second, lookup())
+    }
+
+    @Test
+    fun titleHitHonorsEarlierAudioExpiryAndPositiveTtl() = runTest {
+        val first = TrailerPlaybackSource("https://cdn/expire/100/video", "https://cdn/audio?expire=10")
+        val second = TrailerPlaybackSource("https://cdn/new")
+        val third = TrailerPlaybackSource("https://cdn/third")
+        coEvery { extractor.extractPlaybackSource(any(), any()) } returnsMany listOf(first, second, third)
+        assertEquals(first, lookup())
+        assertEquals(first, lookup())
+        now = Instant.ofEpochSecond(10)
+        assertEquals(second, lookup())
+        now = now.plusSeconds(10800)
+        assertEquals(third, lookup())
+    }
+
+    @Test
+    fun negativeTitleRetriesAfterFiveMinutes() = runTest {
+        coEvery { extractor.extractPlaybackSource(any(), any()) } returns null
+        assertNull(lookup())
+        coEvery { extractor.extractPlaybackSource(any(), any()) } returns TrailerPlaybackSource("https://cdn/new")
+        assertNull(lookup())
+        now = now.plusSeconds(300)
+        assertNotNull(lookup())
     }
 
     @Test
