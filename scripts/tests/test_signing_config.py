@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -211,7 +212,7 @@ class SigningConfigurationGradleTest(unittest.TestCase):
                 for suffix in ("", "_Full", "_Playstore"):
                     self.assertEqual(markers.get("KESTREL_TEST_UPLOAD" + suffix), expected)
 
-    def test_synthetic_release_artifacts(self) -> None:
+    def _synthetic_signer(self) -> tuple[dict[str, str], bytes]:
         keytool = shutil.which("keytool")
         if not keytool:
             self.fail("keytool required")
@@ -231,6 +232,27 @@ class SigningConfigurationGradleTest(unittest.TestCase):
                                "-storepass:env", "TEMP_PASS", "-alias", alias],
                               env=dict(os.environ, TEMP_PASS=password), capture_output=True, timeout=120)
         self.assertEqual(cert.returncode, 0)
+        return env, cert.stdout
+
+    def test_aab_rejects_unsigned_payload_after_signing(self) -> None:
+        env, certificate = self._synthetic_signer()
+        bundle = self.build.parent / "synthetic.aab"
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("base/assets/signed.txt", b"signed")
+        result = subprocess.run([
+            "jarsigner", "-keystore", env["KESTREL_RELEASE_STORE_FILE"],
+            "-storepass:env", "TEMP_PASS", str(bundle), env["KESTREL_RELEASE_KEY_ALIAS"],
+        ], env=dict(os.environ, TEMP_PASS=env["KESTREL_RELEASE_STORE_PASSWORD"]),
+            capture_output=True, timeout=120)
+        self.assertEqual(result.returncode, 0, "synthetic bundle signing failed")
+        self._verify_certificate(bundle, certificate, env)
+        with zipfile.ZipFile(bundle, "a") as archive:
+            archive.writestr("base/assets/unsigned.txt", b"unsigned")
+        with self.assertRaisesRegex(AssertionError, "bundle signature verification failed"):
+            self._verify_certificate(bundle, certificate, env)
+
+    def test_synthetic_release_artifacts(self) -> None:
+        env, certificate = self._synthetic_signer()
         for kind, task in (("apk", "package"), ("aab", "bundle")):
             for flavor in ("Full", "Playstore"):
                 with self.subTest(kind=kind, flavor=flavor):
@@ -246,19 +268,22 @@ class SigningConfigurationGradleTest(unittest.TestCase):
                     artifacts = list(directory.glob("*." + kind))
                     self.assertTrue(bool(artifacts), "missing release output")
                     for artifact in artifacts:
-                        self._verify_certificate(artifact, cert.stdout)
+                        self._verify_certificate(artifact, certificate, env)
 
-    def _verify_certificate(self, artifact: Path, certificate: bytes) -> None:
+    def _verify_certificate(self, artifact: Path, certificate: bytes, env: dict[str, str]) -> None:
         digest = hashlib.sha256(certificate).hexdigest()
         if artifact.suffix == ".apk":
             jars = Path(os.environ["ANDROID_HOME"]).glob("build-tools/*/lib/apksigner.jar")
             command = ["java", "-jar", str(max(jars)), "verify", "--print-certs", str(artifact)]
         else:
-            verified = subprocess.run(["jarsigner", "-J-Duser.language=en", "-verify", str(artifact)],
-                                      capture_output=True, timeout=120)
-            self.assertEqual(verified.returncode, 0)
-            self.assertTrue(b"jar verified." in verified.stdout, "unsigned bundle")
-            command = ["keytool", "-printcert", "-jarfile", str(artifact)]
+            # Strict verification rejects unsigned entries and entries not signed by this alias.
+            verified = subprocess.run([
+                "jarsigner", "-verify", "-strict", "-keystore", env["KESTREL_RELEASE_STORE_FILE"],
+                "-storepass:env", "TEMP_PASS", str(artifact), env["KESTREL_RELEASE_KEY_ALIAS"],
+            ], env=dict(os.environ, TEMP_PASS=env["KESTREL_RELEASE_STORE_PASSWORD"]),
+                capture_output=True, timeout=120)
+            self.assertEqual(verified.returncode, 0, "bundle signature verification failed")
+            return
         result = subprocess.run(command, capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, "signature verification failed")
         self.assertTrue(digest.encode() in result.stdout.lower().replace(b":", b""), "wrong signer")
