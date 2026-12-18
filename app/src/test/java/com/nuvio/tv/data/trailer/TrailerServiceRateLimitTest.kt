@@ -3,6 +3,7 @@ package com.nuvio.tv.data.trailer
 import android.util.Log
 import com.nuvio.tv.core.performance.MemoryPressure
 import com.nuvio.tv.core.performance.PerformanceTier
+import com.nuvio.tv.core.performance.ResultCacheRuntimeFixture
 import com.nuvio.tv.core.performance.ResultCaches
 import java.time.Clock
 import java.time.Instant
@@ -41,6 +42,31 @@ import retrofit2.Response
  * that a miss caused by the block isn't remembered as "this title has no trailer".
  */
 class TrailerServiceRateLimitTest {
+    @Test
+    fun completedDuringCriticalPressureMissesThenHitsAfterRecovery() = runTest {
+        val pressure = ResultCacheRuntimeFixture()
+        val recoveringService = createService(pressure.caches)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        coEvery { extractor.extractPlaybackSource(any(), any()) } coAnswers {
+            started.complete(Unit)
+            release.await()
+            TrailerPlaybackSource("https://cdn/${++calls}")
+        }
+        val first = async { lookup(recoveringService) }
+        started.await()
+        pressure.critical()
+        release.complete(Unit)
+        assertEquals("https://cdn/1", first.await()?.videoUrl)
+
+        pressure.recover()
+        repeat(2) { assertEquals("https://cdn/2", lookup(recoveringService)?.videoUrl) }
+        coVerify(exactly = 2) { tmdbApi.getMovieVideos(any(), any(), any()) }
+        val url = "https://youtu.be/${trailer(0).key}"
+        assertEquals("https://cdn/2", recoveringService.getTrailerPlaybackSourceFromYouTubeUrl(url)?.videoUrl)
+    }
+
 
     private val trailerApi = mockk<TrailerApi>()
     private val tmdbApi = mockk<TmdbApi>()
@@ -48,7 +74,9 @@ class TrailerServiceRateLimitTest {
     private val caches = ResultCaches()
     private val clock = mockk<Clock>()
     private var now = Instant.EPOCH
-    private val service = TrailerService(
+    private val service = createService(caches)
+
+    private fun createService(caches: ResultCaches) = TrailerService(
         caches = caches,
         clock = clock,
         trailerApi = trailerApi,
@@ -236,7 +264,7 @@ class TrailerServiceRateLimitTest {
         withContext(Dispatchers.Default) { delay(200) }
     }
 
-    private suspend fun lookup(): TrailerPlaybackSource? = service.getTrailerPlaybackSource(
+    private suspend fun lookup(service: TrailerService = this.service): TrailerPlaybackSource? = service.getTrailerPlaybackSource(
         title = "Some Movie",
         year = "2024",
         tmdbId = "123",

@@ -2,6 +2,7 @@ package com.nuvio.tv.core.tmdb
 
 import com.nuvio.tv.core.performance.MemoryPressure
 import com.nuvio.tv.core.performance.PerformanceTier
+import com.nuvio.tv.core.performance.ResultCacheRuntimeFixture
 import com.nuvio.tv.core.performance.ResultCaches
 import com.nuvio.tv.data.remote.api.TmdbAggregateCastMember
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
@@ -228,8 +229,8 @@ class TmdbMetadataServiceTest {
         }
         coEvery { api.getMovieVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 10))
 
-        val caches = ResultCaches()
-        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), caches)
+        val pressure = ResultCacheRuntimeFixture()
+        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), pressure.caches)
 
         val first = async { service.fetchEnrichment(tmdbId = "10", contentType = ContentType.MOVIE, language = "en") }
         val second = async { service.fetchEnrichment(tmdbId = "10", contentType = ContentType.MOVIE, language = "en") }
@@ -237,7 +238,7 @@ class TmdbMetadataServiceTest {
         advanceUntilIdle()
         assertEquals(1, detailsCalls)
 
-        caches.resize(PerformanceTier.LITE, MemoryPressure.CRITICAL)
+        pressure.critical()
         gate.complete(Unit)
         val results = awaitAll(first, second)
 
@@ -245,7 +246,14 @@ class TmdbMetadataServiceTest {
         assertEquals(1, creditsCalls)
         assertEquals(1, imagesCalls)
         assertEquals(1, releaseCalls)
+        assertNotNull(results[0])
         assertEquals(results[0], results[1])
+
+        pressure.recover()
+        repeat(2) {
+            assertEquals(results[0], service.fetchEnrichment("10", ContentType.MOVIE, "en"))
+            assertEquals(2, detailsCalls)
+        }
     }
 
     @Test

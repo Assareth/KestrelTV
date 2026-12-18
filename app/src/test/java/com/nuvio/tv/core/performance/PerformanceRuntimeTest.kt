@@ -450,7 +450,7 @@ class PerformanceRuntimeTest {
             scheduler = scheduler,
         )
 
-    private class FakeSignalSource(
+    internal class FakeSignalSource(
         var facts: DeviceFacts,
         var snapshot: MemorySnapshot,
     ) : PerformanceSignalSource {
@@ -477,7 +477,7 @@ class PerformanceRuntimeTest {
         }
     }
 
-    private class FakeApplier : PerformanceImageCacheApplier {
+    internal class FakeApplier : PerformanceImageCacheApplier {
         val applied = mutableListOf<ImageBudget>()
 
         override fun apply(budget: ImageBudget) {
@@ -485,13 +485,13 @@ class PerformanceRuntimeTest {
         }
     }
 
-    private class FakeClock(
+    internal class FakeClock(
         var now: Long = 0L,
     ) : PerformanceClock {
         override fun nowMs(): Long = now
     }
 
-    private class FakeScheduler(
+    internal class FakeScheduler(
         private val clock: FakeClock,
     ) : PerformanceDeadlineScheduler {
         inner class Job(
