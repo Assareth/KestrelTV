@@ -61,32 +61,8 @@ import kotlin.math.round
  */
 private val badgeImageRequestCache = HashMap<String, ImageRequest>(32)
 
-private var badgeImageLoader: ImageLoader? = null
-
 private fun getBadgeImageLoader(context: android.content.Context): ImageLoader {
-    badgeImageLoader?.let { return it }
-    val loader = ImageLoader.Builder(context.applicationContext)
-        .components {
-            add(imageNetworkFetcherFactory())
-        }
-        .memoryCache {
-            MemoryCache.Builder()
-                .maxSizePercent(context.applicationContext, 0.05)
-                .build()
-        }
-        .diskCache {
-            DiskCache.Builder()
-                .directory(context.applicationContext.cacheDir.resolve("badge_cache").toOkioPath())
-                .maxSizeBytes(50L * 1024 * 1024)
-                .build()
-        }
-        .precision(Precision.INEXACT)
-        .crossfade(false)
-        .allowHardware(true)
-        .allowRgb565(true)
-        .build()
-    badgeImageLoader = loader
-    return loader
+    return coil3.SingletonImageLoader.get(context.applicationContext)
 }
 
 /** Shared shape instance — all badge chips use the same corner radius. */
@@ -183,14 +159,12 @@ internal fun StreamImportedBadgeChip(badge: StreamBadge, crossfade: Boolean = fa
     val outlineColor = remember(badge.borderColor) {
         badge.borderColor.toBadgeColorOrNull()
     }
-    // Pre-upscale: decode at 2× target pixels so the hardware compositor
-    // has enough pixel data for smooth edges inside Card RenderNodes.
     val decodeHeight = remember(density) {
-        with(density) { NuvioTheme.spacing.lg.roundToPx() } * 2
+        with(density) { NuvioTheme.spacing.lg.roundToPx() }
     }
     // Use a wide max-width to let Coil decode at aspect ratio constrained by height.
     val decodeWidth = remember(density) {
-        with(density) { 92.dp.roundToPx() } * 2
+        with(density) { 92.dp.roundToPx() }
     }
     // Reuse ImageRequest instances across composables via a shared HashMap.
     // This avoids creating a new Builder + intermediate strings per badge per

@@ -108,11 +108,61 @@ internal fun SubtitleSelectionOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var persistedStyleFocusKey by rememberSaveable { mutableStateOf<String?>(null) }
+    PlayerOverlayScaffold(
+        visible = visible,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        captureKeys = false,
+        contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 76.dp)
+    ) {
+        SubtitleSelectionOverlayContent(
+            internalTracks = internalTracks,
+            selectedInternalIndex = selectedInternalIndex,
+            addonSubtitles = addonSubtitles,
+            selectedAddonSubtitle = selectedAddonSubtitle,
+            subtitleStyle = subtitleStyle,
+            isEditingHdrStyle = isEditingHdrStyle,
+            subtitleDelayMs = subtitleDelayMs,
+            installedSubtitleAddonOrder = installedSubtitleAddonOrder,
+            isLoadingAddons = isLoadingAddons,
+            useLibass = useLibass,
+            isUsingMpv = isUsingMpv,
+            persistedStyleFocusKey = persistedStyleFocusKey,
+            onPersistedStyleFocusKeyChanged = { persistedStyleFocusKey = it },
+            onInternalTrackSelected = onInternalTrackSelected,
+            onAddonSubtitleSelected = onAddonSubtitleSelected,
+            onDisableSubtitles = onDisableSubtitles,
+            onEvent = onEvent
+        )
+    }
+}
+
+@Composable
+private fun SubtitleSelectionOverlayContent(
+    internalTracks: List<TrackInfo>,
+    selectedInternalIndex: Int,
+    addonSubtitles: List<Subtitle>,
+    selectedAddonSubtitle: Subtitle?,
+    subtitleStyle: SubtitleStyleSettings,
+    isEditingHdrStyle: Boolean,
+    subtitleDelayMs: Int,
+    installedSubtitleAddonOrder: List<String>,
+    isLoadingAddons: Boolean,
+    useLibass: Boolean,
+    isUsingMpv: Boolean,
+    persistedStyleFocusKey: String?,
+    onPersistedStyleFocusKeyChanged: (String?) -> Unit,
+    onInternalTrackSelected: (Int) -> Unit,
+    onAddonSubtitleSelected: (Subtitle) -> Unit,
+    onDisableSubtitles: () -> Unit,
+    onEvent: (PlayerEvent) -> Unit
+) {
+    val visible = true
     val noneLabel = stringResource(R.string.subtitle_none)
     val unknownLabel = stringResource(R.string.subtitle_language_unknown)
     val builtInLabel = stringResource(R.string.subtitle_built_in)
     val forcedLabel = stringResource(R.string.sub_forced_lang)
-    var persistedStyleFocusKey by rememberSaveable { mutableStateOf<String?>(null) }
     val sessionPreferredLanguage = remember(visible) { subtitleStyle.preferredLanguage }
     val sessionSecondaryPreferredLanguage = remember(visible) { subtitleStyle.secondaryPreferredLanguage }
     val sessionShowOnlyPreferredLanguages = remember(visible) { subtitleStyle.showOnlyPreferredLanguages }
@@ -396,15 +446,8 @@ internal fun SubtitleSelectionOverlay(
         requestStyleFocus(targetKey = styleTargetKey, reason = "option_to_style")
     }
 
-    PlayerOverlayScaffold(
-        visible = visible,
-        onDismiss = onDismiss,
-        modifier = modifier,
-        captureKeys = false,
-        contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 76.dp)
-    ) {
-        LaunchedEffect(visible) {
-            if (!visible) return@LaunchedEffect
+    LaunchedEffect(visible) {
+        if (!visible) return@LaunchedEffect
             if (sessionInitialLanguageKey != SubtitleOffLanguageKey && sessionInitialSelectedOptionId != null) {
                 Log.d(
                     SubtitleFocusTag,
@@ -598,7 +641,7 @@ internal fun SubtitleSelectionOverlay(
                             activeStyleFocusKey = it
                             pendingStyleFocusKey = null
                             lastStyleFocusKey = it
-                            persistedStyleFocusKey = it
+                            onPersistedStyleFocusKeyChanged(it)
                         },
                         onEvent = onEvent,
                         isStyleDisabledByLibass = isStyleDisabledByLibass
@@ -607,7 +650,6 @@ internal fun SubtitleSelectionOverlay(
             }
         }
     }
-}
 
 @Composable
 private fun RailFadeIn(

@@ -168,9 +168,11 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             }
             .crossfade(false)
             .precision(coil3.size.Precision.INEXACT)
-            .allowHardware(false)
+            .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             .allowRgb565(imagePerformancePreferences.rgb565Enabled)
-            .bitmapFactoryMaxParallelism(4)
+            .bitmapFactoryMaxParallelism(
+                if (MemoryBudget.isLowRamTier || Runtime.getRuntime().availableProcessors() <= 4) 2 else 4
+            )
             .build()
     }
 }

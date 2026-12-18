@@ -71,6 +71,7 @@ fun LoadingOverlay(
         backdropUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
+                .size(1280, 720)
                 .crossfade(false)
                 .build()
         }
@@ -79,6 +80,7 @@ fun LoadingOverlay(
         logoUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
+                .size(640, 260)
                 .crossfade(false)
                 .build()
         }

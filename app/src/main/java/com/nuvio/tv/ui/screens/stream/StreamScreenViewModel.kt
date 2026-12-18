@@ -243,7 +243,7 @@ class StreamScreenViewModel @Inject constructor(
             var pending = newGroups
             while (pending.isNotEmpty()) {
                 val allNewStreams = pending.flatMap { it.streams }
-                val chunks = allNewStreams.chunked(5)
+                val chunks = allNewStreams.chunked(30)
                 for (chunk in chunks) {
                     ensureActive()
                     val chunkGroup = AddonStreams(addonName = "", addonLogo = null, streams = chunk)
@@ -791,7 +791,7 @@ class StreamScreenViewModel @Inject constructor(
                 }
             }
 
-            val streamLoadInner = launch {
+            val streamLoadInner = launch(kotlinx.coroutines.Dispatchers.Default) {
                 streamRepository.getStreamsFromAllAddons(
                     type = contentType,
                     videoId = videoId,
@@ -1270,25 +1270,28 @@ class StreamScreenViewModel @Inject constructor(
 
     private fun filterByAddon(addonName: String?) {
         streamFilterExpandJob?.cancel()
-        updateUiStateIfChanged { state ->
-            if (state.selectedAddonFilter == addonName) {
-                return@updateUiStateIfChanged state
-            }
+        val currentState = _uiState.value
+        if (currentState.selectedAddonFilter == addonName) return
+        val allStreamsSnapshot = currentState.allStreams
+        streamFilterExpandJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val fullFiltered = groupStreamsByProvider(if (addonName == null) {
-                state.allStreams
+                allStreamsSnapshot
             } else {
-                state.allStreams.filter { it.addonName == addonName }
+                allStreamsSnapshot.filter { it.addonName == addonName }
             })
-            streamFilterFullList = fullFiltered
             val paginatedStreams = if (fullFiltered.size > STREAM_FILTER_PAGE_SIZE) {
                 fullFiltered.subList(0, STREAM_FILTER_PAGE_SIZE)
             } else {
                 fullFiltered
             }
-            state.copy(
-                selectedAddonFilter = addonName,
-                filteredStreams = paginatedStreams
-            )
+            updateUiStateIfChanged { state ->
+                if (state.allStreams !== allStreamsSnapshot) return@updateUiStateIfChanged state
+                streamFilterFullList = fullFiltered
+                state.copy(
+                    selectedAddonFilter = addonName,
+                    filteredStreams = paginatedStreams
+                )
+            }
         }
     }
 

@@ -585,20 +585,18 @@ internal fun StreamBackdrop(
         backdrop?.let { image ->
             ImageRequest.Builder(context)
                 .data(image)
+                .size(1280, 720)
                 .crossfade(false)
                 .build()
         }
     }
-    val imageAlpha by animateFloatAsState(
+    val imageAlphaState = animateFloatAsState(
         targetValue = if (isLoading) 0.7f else 0.5f,
         animationSpec = tween(500),
         label = "backdrop_image_alpha"
     )
 
-    Box(modifier = modifier
-        .fillMaxSize()
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         // Backdrop image
         if (backdropModel != null) {
             AsyncImage(
@@ -606,7 +604,7 @@ internal fun StreamBackdrop(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = imageAlpha },
+                    .graphicsLayer { alpha = imageAlphaState.value },
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
@@ -667,6 +665,7 @@ private fun LeftContentSection(
         logo?.let { image ->
             ImageRequest.Builder(context)
                 .data(image)
+                .size(640, 260)
                 .crossfade(false)
                 .build()
         }
@@ -1306,9 +1305,11 @@ private fun StreamsList(
                 }
             }
         }
-        itemsIndexed(streams, key = { index, _ ->
-            streamKeys[index]
-        }) { index, stream ->
+        itemsIndexed(
+            items = streams,
+            key = { index, _ -> streamKeys[index] },
+            contentType = { _, _ -> "stream_card" }
+        ) { index, stream ->
             Column(
                 modifier = Modifier.padding(vertical = NuvioTheme.spacing.xs),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)

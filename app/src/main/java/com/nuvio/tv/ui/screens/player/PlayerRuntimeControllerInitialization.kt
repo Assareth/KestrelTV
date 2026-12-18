@@ -644,16 +644,31 @@ internal fun PlayerRuntimeController.initializePlayer(
                     allocator = allocator
                 ).also { currentBitrateAwareLoadControl = it }
             } else {
-                // Stock LoadControl: DefaultLoadControl configured with 1.5s back buffer so 1s rewind doesn't clear buffer.
+                // Stock LoadControl: cap Java-heap buffer on low-RAM TVs so Media3's default 50s/144MB
+                // allocation doesn't saturate the heap and trigger 500ms+ GC stalls during playback.
                 effectiveBackBufferDurationMs = 1_500
                 currentBitrateAwareLoadControl = null
+                val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val isConstrainedRam = MemoryBudget.isLowRamTier || (activityManager?.isLowRamDevice == true)
                 Log.i(
                     PlayerRuntimeController.TAG,
-                    "BUFFER_GATE: engine=exo-stock master=off; DefaultLoadControl " +
+                    "BUFFER_GATE: engine=exo-stock master=off lowRam=$isConstrainedRam; DefaultLoadControl " +
                             "(1.5s back buffer, no VOD cache) host=${url.safeHost()}"
                 )
                 DefaultLoadControl.Builder()
                     .setBackBuffer(1_500, /* retainBackBufferFromKeyframe = */ true)
+                    .apply {
+                        if (isConstrainedRam) {
+                            setBufferDurationsMs(
+                                /* minBufferMs = */ 15_000,
+                                /* maxBufferMs = */ 25_000,
+                                /* bufferForPlaybackMs = */ 2_000,
+                                /* bufferForPlaybackAfterRebufferMs = */ 4_000
+                            )
+                            setTargetBufferBytes(40 * 1024 * 1024)
+                            setPrioritizeTimeOverSizeThresholds(false)
+                        }
+                    }
                     .build()
             }
             _loadControl = loadControl
@@ -1439,7 +1454,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                                 _uiState.update { it.copy(pendingSeekPosition = null) }
                             }
                             tryAutoSelectPreferredSubtitleFromAvailableTracks()
-                            if (!NuvioExoPlayerPerformanceHelper.shouldGuardTrackRebuild() || !hasRenderedFirstFrame) {
+                            if (!hasRenderedFirstFrame) {
                                 trackSelectionParameters = trackSelectionParameters.buildUpon().build()
                             }
                             maybeScheduleFirstFrameWatchdog()
