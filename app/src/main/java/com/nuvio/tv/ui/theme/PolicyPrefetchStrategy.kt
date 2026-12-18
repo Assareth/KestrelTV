@@ -21,20 +21,23 @@ internal val LocalNestedPrefetchCount = staticCompositionLocalOf<State<Int>> {
 @Composable
 internal fun rememberPolicyPrefetchStrategy(): LazyListPrefetchStrategy {
     val count = LocalNestedPrefetchCount.current
-    return remember(count) {
-        val standard = LazyListPrefetchStrategy()
-        object : LazyListPrefetchStrategy {
-            override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) {
-                if (count.value > 0) with(standard) { onScroll(delta, layoutInfo) }
-            }
+    return remember(count) { policyPrefetchStrategy(count) }
+}
 
-            override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) {
-                if (count.value > 0) with(standard) { onVisibleItemsUpdated(layoutInfo) }
-            }
+@OptIn(ExperimentalFoundationApi::class)
+internal fun policyPrefetchStrategy(count: State<Int>): LazyListPrefetchStrategy {
+    val standard = LazyListPrefetchStrategy()
+    return object : LazyListPrefetchStrategy {
+        override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) {
+            if (count.value > 0) with(standard) { onScroll(delta, layoutInfo) }
+        }
 
-            override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) {
-                repeat(count.value) { schedulePrecomposition(firstVisibleItemIndex + it) }
-            }
+        override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) {
+            if (count.value > 0) with(standard) { onVisibleItemsUpdated(layoutInfo) }
+        }
+
+        override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) {
+            repeat(count.value) { schedulePrecomposition(firstVisibleItemIndex + it) }
         }
     }
 }

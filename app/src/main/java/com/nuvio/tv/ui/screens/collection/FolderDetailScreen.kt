@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.ui.theme.LocalNestedPrefetchCount
+import com.nuvio.tv.ui.theme.policyPrefetchStrategy
 import com.nuvio.tv.ui.theme.rememberPolicyPrefetchStrategy
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
@@ -621,6 +623,7 @@ private fun RowsContent(
     }
     
     // Nested prefetch: pre-compose cards in nested LazyRows to prevent frame spikes
+    val rowPrefetchCount = LocalNestedPrefetchCount.current
     val nestedPrefetchStrategy = rememberPolicyPrefetchStrategy()
     
     val columnListState = rememberLazyListState(
@@ -843,7 +846,8 @@ private fun RowsContent(
                     catalogRow != null -> {
                         val listState = rowStates.getOrPut(rowKey) {
                             LazyListState(
-                                firstVisibleItemIndex = focusState.catalogRowScrollStates[rowKey] ?: 0
+                                firstVisibleItemIndex = focusState.catalogRowScrollStates[rowKey] ?: 0,
+                                prefetchStrategy = policyPrefetchStrategy(rowPrefetchCount)
                             )
                         }
                         val rowFocusRequester = rowFocusRequesters.getOrPut(rowKey) { FocusRequester() }

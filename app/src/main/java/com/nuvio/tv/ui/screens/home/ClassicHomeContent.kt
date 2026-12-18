@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.theme.LocalNestedPrefetchCount
+import com.nuvio.tv.ui.theme.policyPrefetchStrategy
 import com.nuvio.tv.ui.theme.rememberPolicyPrefetchStrategy
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
@@ -155,6 +157,7 @@ fun ClassicHomeContent(
     // Nested prefetch: when LazyColumn prefetches a row ahead of scrolling,
     // pre-compose up to 2 ContentCards in its nested LazyRow across multiple frames.
     // This spreads the composition work and prevents frame spikes when a new row scrolls in.
+    val rowPrefetchCount = LocalNestedPrefetchCount.current
     val nestedPrefetchStrategy = rememberPolicyPrefetchStrategy()
 
     val scope = rememberCoroutineScope()
@@ -228,8 +231,8 @@ fun ClassicHomeContent(
     // Saveable so the rows come back where they were left after navigating away and
     // returning. The restorer picks the first visible card when the remembered one is
     // off screen, so the scroll has to survive too, not just the index.
-    val cwListState = rememberLazyListState()
-    val upcomingListState = rememberLazyListState()
+    val cwListState = rememberLazyListState(prefetchStrategy = rememberPolicyPrefetchStrategy())
+    val upcomingListState = rememberLazyListState(prefetchStrategy = rememberPolicyPrefetchStrategy())
     val lastFocusedCwIndex = rememberSaveable { mutableIntStateOf(-1) }
     val lastFocusedUpcomingIndex = rememberSaveable { mutableIntStateOf(-1) }
 
@@ -852,7 +855,8 @@ fun ClassicHomeContent(
 
                     val listState = rowStates.getOrPut(catalogKey) {
                         LazyListState(
-                            firstVisibleItemIndex = focusState.catalogRowScrollStates[catalogKey] ?: 0
+                            firstVisibleItemIndex = focusState.catalogRowScrollStates[catalogKey] ?: 0,
+                            prefetchStrategy = policyPrefetchStrategy(rowPrefetchCount)
                         )
                     }
                     val rowFocusRequester = rowFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
@@ -916,7 +920,8 @@ fun ClassicHomeContent(
                     }
                     val listState = rowStates.getOrPut(collectionKey) {
                         LazyListState(
-                            firstVisibleItemIndex = focusState.catalogRowScrollStates[collectionKey] ?: 0
+                            firstVisibleItemIndex = focusState.catalogRowScrollStates[collectionKey] ?: 0,
+                            prefetchStrategy = policyPrefetchStrategy(rowPrefetchCount)
                         )
                     }
 
