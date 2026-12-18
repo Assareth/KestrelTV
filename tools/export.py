@@ -10,23 +10,24 @@ from pathlib import Path
 ROOT = Path(__file__).absolute().parent.parent
 BASE = '939c4cdc331d08bf226bc78af30db5697d37845e'
 KIT = {
-    'tools/bootstrap.py': '7fbce264d551cba0a4cff16244fa7502c6e04b11d416cb565252c0dc820f7ec1',
-    'docs/EXPORT.md': '93adbb1b5b8c574d78ed5747785bafa41c462bcabad65fb4002f785ff3f58895',
-    'NOTICE.md': 'e247dbdd5f2d4972e71df5c064cbca56182125c9fa25cb58a4f2812ead733ec8',
+    'tools/bootstrap.py': '05eaee435d53267a752e39fd1727f07d6e5dbfca7fd54325e7a756a846cea476',
+    'docs/EXPORT.md': '5a2c490a5d97da06ab0a8914922485a314fc05d7335fa4aef5814f46bbc2495d',
+    'NOTICE.md': 'bb57b29e11d3caf32747aeea38496d6d79085b7c1f72a5c0ae26410a890b6460',
     'licenses/Apache-2.0.txt': 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
     'licenses/DM-Sans-OFL.txt': '7ec15e79c59bc14b86436a17e5eb7926b46cbcaeb08e1a7e6c110b415e6eb2a2',
     'licenses/Open-Sans-OFL.txt': 'fbbbcfef55318de350562559b671360de6d597112ecc5c73881b05092db89602',
     'licenses/Just-Player.txt': '6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e',
     'licenses/libdovi-MIT.txt': 'f35d4515dd8d81c7996af2b20e9605561d1af0c21bc12ba7cc4fa4c60aed2178',
-    'tools/upstream.sha256': '5f3375f5bdc95a9566e5d52ec159b58798946e9d03af6a6b85120e1c352a0c38',
+    'tools/upstream.sha256': 'eabaef64a9e5e50a4b496c396893507eb251ee5956e2819a9c4103e4925a390f',
 }
 FILES = {
-    'LICENSE', 'README.md', 'CONTRIBUTING.md', 'docs/UPSTREAM.md',
+    'LICENSE', 'README.md', 'CONTRIBUTING.md', 'docs/UPSTREAM.md', 'docs/BUILD.md',
+    'ffmpeg-decoder-downmix/NOTICE.md', 'scripts/branding/licenses/Inter-OFL.txt',
+    'app/src/main/java/com/nuvio/tv/ui/screens/settings/LicensesAttributionsScreen.kt',
     'build.gradle.kts', 'settings.gradle.kts', 'compose_stability_config.conf',
     'gradle.properties', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties',
     'gradlew', 'gradlew.bat', 'local.example.properties', 'scripts/tests/test_branding_assets.py',
-    'scripts/tests/test_signing_config.py', 'app/src/main/res/raw/isrg_root_x2.pem',
-    'app/src/main/res/raw/isrgrootx1.pem',
+    'scripts/tests/test_signing_config.py',
 }
 ROOTS = ('app/', 'baselineprofile/', 'ffmpeg-decoder-downmix/', 'DV7/', 'assets/', 'scripts/branding/')
 SUFFIXES = ('.kt', '.java', '.xml', '.h', '.cpp', '.cc', '.sh', '.kts', '.pro', '.md',
@@ -38,6 +39,11 @@ IGNORE = b'''*.aar
 *.apk
 *.aab
 *.apks
+*.xapk
+google-services.json
+*.perfetto-trace
+.env
+.env.*
 *.jks
 *.keystore
 *.key
@@ -85,9 +91,19 @@ bootstrap = module_from_spec(spec)
 loader.exec_module(bootstrap)
 
 
+MANAGED = bootstrap.dependencies(verified('tools/upstream.sha256', bootstrap.guard(bootstrap.MANIFEST)))
+
+
 def selected(commit):
     result = {}
-    for name, entry in bootstrap.tree(ROOT, commit).items():
+    entries = bootstrap.tree(ROOT, commit)
+    upstream = bootstrap.tree(ROOT, bootstrap.UPSTREAM)
+    for name in MANAGED:
+        if name not in entries or entries[name][0] != '100644' or entries[name] != upstream.get(name):
+            raise ValueError(f'not an unchanged upstream input: {name}')
+    for name, entry in entries.items():
+        if name in MANAGED:
+            continue
         if name == 'libmpv-android' and entry[0] == '160000':
             continue
         if entry[0] not in ('100644', '100755'):
@@ -127,7 +143,7 @@ def sources(commit):
     for name in KIT:
         path = bootstrap.guard(ROOT / name)
         output[name] = bootstrap_bytes if name == BOOTSTRAP else verified(name, path)
-    output['.gitignore'] = IGNORE
+    output['.gitignore'] = IGNORE + b''.join(f'/{name}\n'.encode() for name in MANAGED)
     return output
 
 
