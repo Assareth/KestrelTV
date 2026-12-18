@@ -45,6 +45,7 @@ class AccountViewModelQrLoginGuardTest {
     private fun configuration(
         backendUrl: String = "https://backend.example.test",
         publishableKey: String = "test-publishable-key",
+        emailPasswordAuth: Boolean = false,
         tvLogin: Boolean = true,
         isCustom: Boolean = false,
     ) = ServerConfiguration(
@@ -52,7 +53,7 @@ class AccountViewModelQrLoginGuardTest {
         publishableKey = publishableKey,
         capabilities =
             ServerCapabilities(
-                emailPasswordAuth = false,
+                emailPasswordAuth = emailPasswordAuth,
                 tvLogin = tvLogin,
                 watchParty = false,
             ),
@@ -274,5 +275,55 @@ class AccountViewModelQrLoginGuardTest {
                 "res-${R.string.account_error_no_internet}",
                 viewModel.uiState.value.error,
             )
+        }
+
+    @Test
+    fun `official Nuvio configuration enables email password login and delegates signIn to authManager`() =
+        runTest {
+            val server =
+                configuration(
+                    backendUrl = "https://api.nuvio.tv",
+                    publishableKey = "public-anon-key",
+                    emailPasswordAuth = true,
+                    tvLogin = true,
+                    isCustom = false,
+                )
+            val authManager = authManager()
+            coEvery { authManager.signInWithEmail("user@example.com", "secret") } returns Result.success(Unit)
+            val viewModel = createViewModel(server, authManager)
+
+            assertTrue(viewModel.usesEmailPasswordLogin)
+            assertTrue(viewModel.isQrLoginConfigured)
+
+            viewModel.signIn("user@example.com", "secret")
+            runCurrent()
+
+            coVerify(exactly = 1) { authManager.signInWithEmail("user@example.com", "secret") }
+            assertNull(viewModel.uiState.value.error)
+            assertFalse(viewModel.uiState.value.isLoading)
+        }
+
+    @Test
+    fun `unconfigured backend disables email password login and blocks signIn without network calls`() =
+        runTest {
+            val server =
+                configuration(
+                    backendUrl = "",
+                    publishableKey = "",
+                    emailPasswordAuth = true,
+                    tvLogin = true,
+                    isCustom = false,
+                )
+            val authManager = authManager()
+            val viewModel = createViewModel(server, authManager)
+
+            assertFalse(viewModel.usesEmailPasswordLogin)
+            assertFalse(viewModel.isQrLoginConfigured)
+
+            viewModel.signIn("user@example.com", "secret")
+            runCurrent()
+
+            assertEquals("res-${R.string.auth_qr_service_not_configured}", viewModel.uiState.value.error)
+            coVerify(exactly = 0) { authManager.signInWithEmail(any(), any()) }
         }
 }

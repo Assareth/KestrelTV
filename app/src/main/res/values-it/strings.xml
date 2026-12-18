@@ -1999,7 +1999,7 @@
 <string name="account_signin_qr_title">Accedi con QR</string>
 <string name="account_signin_qr_subtitle">Scansiona un codice QR e completa l\'accesso via email sul tuo telefono</string>
 <string name="account_signin_email_title">Accedi</string>
-<string name="account_signin_email_subtitle">Inserisci email e password del tuo account self-hosted</string>
+<string name="account_signin_email_subtitle">Accedi con email e password del tuo account</string>
 <string name="account_signed_in_label">Accesso effettuato</string>
 <string name="account_total_label">Totale</string>
 <string name="account_loading_sync">Caricamento dati di sincronizzazione\u2026</string>
@@ -2018,12 +2018,14 @@
 <string name="auth_signin_title">Accedi</string>
 <string name="auth_signin_tv_disabled">L\'inserimento di email/password su TV è disabilitato. Continua con l\'accesso tramite QR Code.</string>
 <string name="auth_signin_qr_btn">Continua con QR Code</string>
-<string name="auth_email_hint">Accedi direttamente con l\'account sul tuo server self-hosted.</string>
+<string name="auth_email_hint">Accedi direttamente con email e password per sincronizzare addon, libreria e progressi.</string>
 <string name="auth_email_instruction">Inserisci email e password per continuare.</string>
 <string name="auth_email_placeholder">Indirizzo email</string>
 <string name="auth_password_placeholder">Password</string>
 <string name="auth_email_sign_in">Accedi</string>
 <string name="auth_email_signing_in">Accesso in corso\u2026</string>
+<string name="auth_switch_to_qr">Usa QR Code</string>
+<string name="auth_switch_to_email">Usa Email e Password</string>
 <string name="server_options_content_description">Opzioni server</string>
 <string name="server_options_connect_custom">Connetti a un server personalizzato</string>
 <string name="server_options_change_custom">Connetti a un altro server</string>
