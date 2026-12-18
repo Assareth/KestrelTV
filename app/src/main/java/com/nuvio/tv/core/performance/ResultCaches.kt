@@ -44,8 +44,10 @@ internal class ResultCache<V : Any>(private var limit: Int, private val cost: (V
 
     @Synchronized operator fun get(key: String): V? = entries[key]?.value
 
-    @Synchronized fun firstWithPrefix(prefix: String): V? {
-        val key = entries.keys.firstOrNull { it.startsWith(prefix) } ?: return null
+    @Synchronized fun firstWithPrefix(prefix: String, matches: (V) -> Boolean): V? {
+        val key = entries.entries.firstOrNull { (key, entry) ->
+            key.startsWith(prefix) && matches(entry.value)
+        }?.key ?: return null
         return entries[key]?.value
     }
 

@@ -72,7 +72,7 @@ class TmdbMetadataServiceTest {
             val calls = AtomicInteger()
             coEvery { api.getMovieDetails(any(), any(), any()) } answers {
                 calls.incrementAndGet()
-                Response.success(TmdbDetailsResponse(id = 10, originalTitle = "Original", runtime = 100))
+                Response.success(TmdbDetailsResponse(id = 10, originalTitle = if (thirdArg<String?>()?.startsWith("it") == true) null else "Original", runtime = 100))
             }
             coEvery { api.getMovieCredits(any(), any(), any()) } returns Response.success(TmdbCreditsResponse())
             coEvery { api.getMovieImages(any(), any(), any()) } returns Response.success(TmdbImagesResponse())
@@ -93,7 +93,7 @@ class TmdbMetadataServiceTest {
             load(1)
             assertEquals(before, calls.get())
             assertTrue(before >= 2)
-            assertEquals("Original", service.cachedOriginalTitle("1", ContentType.MOVIE))
+            repeat(3) { assertEquals("Original", service.cachedOriginalTitle("1", ContentType.MOVIE)) }
             for (id in 2..500) load(id)
             assertNull(service.cachedOriginalTitle("1", ContentType.MOVIE))
             val after = calls.get()

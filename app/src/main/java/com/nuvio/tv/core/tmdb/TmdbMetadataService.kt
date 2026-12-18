@@ -80,7 +80,7 @@ class TmdbMetadataService(
     /** The original title from an enrichment that is already in memory; TMDB is not asked. */
     fun cachedOriginalTitle(tmdbId: String, contentType: ContentType): String? {
         val prefix = "$tmdbId:${contentType.name}:"
-        return enrichmentCache.firstWithPrefix(prefix)?.originalTitle
+        return enrichmentCache.firstWithPrefix(prefix) { it.originalTitle != null }?.originalTitle
     }
 
     suspend fun fetchEnrichment(
