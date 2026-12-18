@@ -158,8 +158,9 @@ class FolderDetailViewModel @Inject constructor(
     private val trailerPreviewLoadingIds = mutableSetOf<String>()
     private val trailerPreviewNegativeCache = mutableSetOf<String>()
     private val modernCarouselRowBuildCache = ModernCarouselRowBuildCache()
-    private var activeTrailerPreviewItemId: String? = null
-    private var trailerPreviewRequestVersion: Long = 0L
+    private val previewFocus = FolderPreviewFocus { item, fallback ->
+        requestTrailerPreview(item.id, item.name, item.releaseInfo, item.apiType, fallback)
+    }
     private var trailerPreviewJob: Job? = null
 
     /** Items for which enrichment was attempted but produced no enriched data. */
@@ -1245,29 +1246,28 @@ class FolderDetailViewModel @Inject constructor(
     }
 
     fun onItemFocused(item: MetaPreview) {
-        // Classic uses enrichment for its fallback; only a fresh, allowed focus may arm it.
         val state = _uiState.value
-        if (state.homeLayout == HomeLayout.CLASSIC && state.focusedPosterBackdropTrailerEnabled &&
-            performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed
-        ) {
-            activeTrailerPreviewItemId = item.id
+        val alreadyEnriched = item.id in enrichedItemIds
+        val cached = if (alreadyEnriched) {
+            _enrichedPreviews.value[item.id] ?: state.tabs.firstNotNullOfOrNull { tab ->
+                tab.catalogRow?.items?.firstOrNull { it.id == item.id }
+            } ?: item
+        } else null
+        if (state.homeLayout == HomeLayout.CLASSIC) {
+            previewFocus.focusClassic(
+                item.id,
+                state.focusedPosterBackdropTrailerEnabled && performanceRuntime.effectivePolicy.value.trailer.autoTrailerAllowed,
+                cached
+            )
         }
         // Clear enriching for previous item immediately.
         if (_enrichingItemId.value != null && _enrichingItemId.value != item.id) {
             _enrichingItemId.value = null
         }
-        if (item.id in enrichedItemIds) {
-            // Ensure enrichedPreviews has this item for hero display.
-            if (item.id !in _enrichedPreviews.value) {
-                val enrichedItem = _uiState.value.tabs
-                    .firstNotNullOfOrNull { tab -> tab.catalogRow?.items?.firstOrNull { it.id == item.id } }
-                if (enrichedItem != null) {
-                    publishEnrichedPreview(item.id, enrichedItem)
-                }
-            }
+        if (cached != null) {
+            if (item.id !in _enrichedPreviews.value) publishEnrichedPreview(item.id, cached)
             return
         }
-
 
         enrichFocusJob?.cancel()
         enrichFocusJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -1376,10 +1376,10 @@ class FolderDetailViewModel @Inject constructor(
             // fallback. Mirrors the behaviour in HomeViewModelPresentationPipeline.
             if (enrichment != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 val ytFallback = enrichment.trailers.mapNotNull { it.ytId }.firstOrNull()
-                if (ytFallback != null && activeTrailerPreviewItemId == item.id && !_trailerPreviewUrls.value.containsKey(item.id)) {
+                if (ytFallback != null && previewFocus.activeId == item.id && !_trailerPreviewUrls.value.containsKey(item.id)) {
                     trailerPreviewNegativeCache.remove(item.id)
                     trailerPreviewLoadingIds.remove(item.id)
-                    trailerPreviewRequestVersion++
+                    previewFocus.cancel()
                     val refreshedItem = _uiState.value.tabs
                         .firstNotNullOfOrNull { tab ->
                             tab.catalogRow?.items?.firstOrNull { it.id == item.id }
@@ -1460,8 +1460,7 @@ class FolderDetailViewModel @Inject constructor(
     fun cancelTrailerPreviewRequests() {
         trailerPreviewJob?.cancel()
         trailerPreviewJob = null
-        trailerPreviewRequestVersion++
-        activeTrailerPreviewItemId = null
+        previewFocus.cancel()
         trailerPreviewLoadingIds.clear()
         _trailerPreviewUrls.value = emptyMap()
         _trailerPreviewAudioUrls.value = emptyMap()
@@ -1476,18 +1475,15 @@ class FolderDetailViewModel @Inject constructor(
     ) {
         if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
         if (!performanceRuntime.effectivePolicy.value.toUiEffectsPolicy().autoTrailerEnabled(_uiState.value.focusedPosterBackdropTrailerEnabled)) return
-        if (activeTrailerPreviewItemId != itemId) {
-            activeTrailerPreviewItemId = itemId
-            trailerPreviewRequestVersion++
-        }
+        previewFocus.activate(itemId)
         if (itemId in trailerPreviewNegativeCache) return
         if (_trailerPreviewUrls.value.containsKey(itemId)) return
         if (!trailerPreviewLoadingIds.add(itemId)) return
 
-        val requestVersion = trailerPreviewRequestVersion
+        val requestVersion = previewFocus.version
         fun acceptsResult() = performanceRuntime.effectivePolicy.value.toUiEffectsPolicy().acceptsTrailerPreview(
-            _uiState.value.focusedPosterBackdropTrailerEnabled, itemId, activeTrailerPreviewItemId,
-            requestVersion, trailerPreviewRequestVersion
+            _uiState.value.focusedPosterBackdropTrailerEnabled, itemId, previewFocus.activeId,
+            requestVersion, previewFocus.version
         )
         // Only the focused item's lookup is kept. Scrolling through a row used to start a
         // full YouTube extraction for every poster it passed, all running at once.
