@@ -168,7 +168,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             }
             .crossfade(false)
             .precision(coil3.size.Precision.INEXACT)
-            .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            // Keep software bitmaps: MediaTek m7332 / Mali gralloc ION allocations stall GPU frames when allowHardware=true.
+            .allowHardware(false)
             .allowRgb565(imagePerformancePreferences.rgb565Enabled)
             .bitmapFactoryMaxParallelism(
                 if (MemoryBudget.isLowRamTier || Runtime.getRuntime().availableProcessors() <= 4) 2 else 4

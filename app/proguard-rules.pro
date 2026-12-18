@@ -38,9 +38,15 @@
 -dontwarn org.openjsse.**
 
 # ── Data classes (DTOs) ────────────────────────────────────────────────────────
-# Keep all DTO classes used with Moshi/Retrofit
+# Keep all DTO classes used with Moshi/Retrofit/Gson/Kotlinx Serialization
 -keep class com.nuvio.tv.data.remote.dto.** { *; }
 -keep class com.nuvio.tv.domain.model.** { *; }
+-keep class com.nuvio.tv.data.local.** { *; }
+-keep class com.nuvio.tv.core.sync.** { *; }
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keep @kotlinx.serialization.Serializable class com.nuvio.tv.** { *; }
 
 # ── Kotlin ─────────────────────────────────────────────────────────────────────
 -keepattributes *Annotation*
