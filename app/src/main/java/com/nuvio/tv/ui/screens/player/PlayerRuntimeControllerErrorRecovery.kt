@@ -272,6 +272,14 @@ internal fun PlayerRuntimeController.attemptAutoRetry(
     return true
 }
 
+internal fun PlayerRuntimeController.invalidatePendingMediaRetries(): Long {
+    errorRetryJob?.cancel()
+    errorRetryJob = null
+    val next = mediaSourceGeneration + 1L
+    mediaSourceGeneration = next
+    return next
+}
+
 private fun PlayerRuntimeController.schedulePlaybackRetry(
     lightweight: Boolean,
     savedPosition: Long,
@@ -279,13 +287,16 @@ private fun PlayerRuntimeController.schedulePlaybackRetry(
 ) {
     val player = _exoPlayer
     val streamUrl = currentStreamUrl
+    val generation = mediaSourceGeneration
     errorRetryJob?.cancel()
     errorRetryJob = scope.launch {
         showOverlay()
         delay(RETRY_DELAY_MS)
         // Release and stream switches cancel this job, including while it waits for resume.
         lifecycleBackground.first { !it }
-        if (_exoPlayer !== player || currentStreamUrl != streamUrl) return@launch
+        if (_exoPlayer !== player || currentStreamUrl != streamUrl || mediaSourceGeneration != generation) {
+            return@launch
+        }
 
         val paused = userPausedManually
         if (lightweight && player != null) {
@@ -297,7 +308,7 @@ private fun PlayerRuntimeController.schedulePlaybackRetry(
             if (savedPosition > 0L) {
                 _uiState.update { it.copy(pendingSeekPosition = savedPosition) }
             }
-            reinitializeCurrentStream(startPaused = paused)
+            reinitializeCurrentStream(startPaused = paused, requireForeground = true)
         }
     }
 }

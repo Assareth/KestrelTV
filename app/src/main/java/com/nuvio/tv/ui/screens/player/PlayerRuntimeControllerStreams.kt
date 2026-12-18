@@ -1053,6 +1053,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
                     resolutionMatchingEnabled = playerSettings.resolutionMatchingEnabled,
                     mimeType = currentStreamMimeType
                 )
+                invalidatePendingMediaRetries()
                 player.setMediaSource(
                     mediaSourceFactory.createMediaSource(
                         context = context,

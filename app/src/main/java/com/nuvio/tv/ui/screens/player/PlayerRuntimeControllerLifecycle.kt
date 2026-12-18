@@ -94,8 +94,7 @@ internal fun PlayerRuntimeController.releasePlayer(
     debridResolveJob = null
     stillWatchingPromptJob?.cancel()
     stillWatchingPromptJob = null
-    errorRetryJob?.cancel()
-    errorRetryJob = null
+    invalidatePendingMediaRetries()
     stableProgressResetJob?.cancel()
     stableProgressResetJob = null
     mpvStableProgressResetJob?.cancel()

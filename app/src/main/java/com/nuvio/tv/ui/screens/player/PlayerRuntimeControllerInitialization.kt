@@ -149,12 +149,60 @@ private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild() {
  * plays in: an engine chosen in the player, by hand or by a startup failover, holds until the
  * stream changes. Without it, the restart would fall back to the settings' engine.
  */
-internal fun PlayerRuntimeController.reinitializeCurrentStream(startPaused: Boolean = false) {
+internal data class ForegroundPreparationGateResult(
+    val proceed: Boolean,
+    val startPaused: Boolean
+)
+
+internal suspend fun PlayerRuntimeController.awaitForegroundBeforePlayerPrepare(
+    afrPreflightToken: Long,
+    expectedUrl: String,
+    expectedGeneration: Long,
+    initialStartPaused: Boolean,
+    requireForeground: Boolean
+): ForegroundPreparationGateResult {
+    fun isSessionStillCurrent(): Boolean =
+        afrPreflightGate.isCurrent(afrPreflightToken) &&
+            currentStreamUrl == expectedUrl &&
+            mediaSourceGeneration == expectedGeneration
+
+    if (!isSessionStillCurrent()) {
+        return ForegroundPreparationGateResult(proceed = false, startPaused = initialStartPaused)
+    }
+
+    if (releaseDecoderOnBackground && isInBackground) {
+        pendingBackgroundCrashRecovery = true
+        return ForegroundPreparationGateResult(proceed = false, startPaused = initialStartPaused)
+    }
+
+    if (requireForeground && isInBackground) {
+        lifecycleBackground.first { !it }
+        if (!isSessionStillCurrent() || pendingBackgroundCrashRecovery) {
+            return ForegroundPreparationGateResult(proceed = false, startPaused = initialStartPaused)
+        }
+    }
+
+    val effectiveStartPaused = initialStartPaused || userPausedManually
+    if (effectiveStartPaused) {
+        userPausedManually = true
+        shouldEnforceAutoplayOnFirstReady = false
+    }
+    return ForegroundPreparationGateResult(
+        proceed = true,
+        startPaused = effectiveStartPaused
+    )
+}
+
+internal fun PlayerRuntimeController.reinitializeCurrentStream(
+    startPaused: Boolean = false,
+    requireForeground: Boolean = false
+) {
     initializePlayer(
         url = currentStreamUrl,
         headers = currentHeaders,
         overrideInternalPlayerEngine = runtimeInternalPlayerEngineOverride,
-        startPaused = startPaused
+        startPaused = startPaused,
+        requireForeground = requireForeground
     )
 }
 
@@ -164,7 +212,8 @@ internal fun PlayerRuntimeController.initializePlayer(
     headers: Map<String, String>,
     overrideInternalPlayerEngine: InternalPlayerEngine? = null,
     allowEngineFailover: Boolean = true,
-    startPaused: Boolean = false
+    startPaused: Boolean = false,
+    requireForeground: Boolean = false
 ) {
     if (url.isEmpty()) {
         _uiState.update { it.copy(error = context.getString(R.string.player_error_no_stream_url), showLoadingOverlay = false) }
@@ -172,9 +221,11 @@ internal fun PlayerRuntimeController.initializePlayer(
     }
     mpvMediaLoadPrepared = false
     val afrPreflightToken = afrPreflightGate.token()
+    val initGeneration = mediaSourceGeneration
 
     scope.launch {
         try {
+            var effectiveStartPaused = startPaused
             if (allowEngineFailover) {
                 startupEngineFailoverTriggered = false
             }
@@ -192,7 +243,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 )
             }
             resetLoadingOverlayForNewStream()
-            if (startPaused) {
+            if (effectiveStartPaused) {
                 userPausedManually = true
                 shouldEnforceAutoplayOnFirstReady = false
             }
@@ -319,7 +370,15 @@ internal fun PlayerRuntimeController.initializePlayer(
                         phase = "mpv_buffering",
                         message = context.getString(R.string.player_loading_buffering)
                     )
-                    if (!afrPreflightGate.isCurrent(afrPreflightToken)) return@launch
+                    val mpvPrepareGate = awaitForegroundBeforePlayerPrepare(
+                        afrPreflightToken = afrPreflightToken,
+                        expectedUrl = url,
+                        expectedGeneration = initGeneration,
+                        initialStartPaused = effectiveStartPaused,
+                        requireForeground = requireForeground
+                    )
+                    if (!mpvPrepareGate.proceed) return@launch
+                    effectiveStartPaused = mpvPrepareGate.startPaused
                     initializeMpvPlayer(url = url, headers = headers, allowEngineFailover = allowEngineFailover)
                     fetchAddonSubtitles()
                 } finally {
@@ -1025,13 +1084,22 @@ internal fun PlayerRuntimeController.initializePlayer(
 
             disposeExoPlayerBeforeRebuild()
             delay(PLAYER_REBUILD_SETTLE_DELAY_MS)
-            if (!afrPreflightGate.isCurrent(afrPreflightToken)) return@launch
-            // Left the foreground while preparing: build on return instead of claiming a decoder
-            // the foreground app may need. The resume rebuild uses currentStreamUrl.
-            if (releaseDecoderOnBackground && isInBackground && url == currentStreamUrl) {
-                pendingBackgroundCrashRecovery = true
+            val prepareGate = awaitForegroundBeforePlayerPrepare(
+                afrPreflightToken = afrPreflightToken,
+                expectedUrl = url,
+                expectedGeneration = initGeneration,
+                initialStartPaused = effectiveStartPaused,
+                requireForeground = requireForeground
+            )
+            if (!prepareGate.proceed) {
+                NuvioExoPlayerPerformanceHelper.clearLiveAllocator(loadControl.allocator)
+                if (_loadControl === loadControl) {
+                    _loadControl = null
+                    currentBitrateAwareLoadControl = null
+                }
                 return@launch
             }
+            effectiveStartPaused = prepareGate.startPaused
 
             _exoPlayer = if (useLibass) {
                 // Set libass render scale before building the player - this controls
@@ -1134,6 +1202,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     cacheKey = currentStreamCacheKey
                 )
 
+                mediaSourceGeneration += 1L
                 if (initialResumePosition > 0L) {
                     setMediaSource(initialMediaSource, initialResumePosition)
                     clearPendingInitialResumePosition()
@@ -1293,7 +1362,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                                     shouldEnforceAutoplayOnFirstReady = shouldEnforceAutoplayOnFirstReady,
                                     hasRenderedFirstFrame = hasRenderedFirstFrame,
                                     userPausedManually = userPausedManually,
-                                    startPaused = startPaused,
+                                    startPaused = effectiveStartPaused,
                                     isTunneledPlayback = isTunneledPlayback,
                                 )
                             )
@@ -1463,7 +1532,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         updateAudioControlAvailability()
                         // Start playback now that the first video frame is
                         // visible: audio and video begin in sync.
-                        if (!startPaused && !userPausedManually) {
+                        if (!effectiveStartPaused && !userPausedManually) {
                             playWhenReady = true
                             play()
                         }
