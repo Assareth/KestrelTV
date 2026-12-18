@@ -526,7 +526,10 @@ class PlayerRuntimeController(
     internal var nextEpisodePreloadTriggered: Boolean = false
     internal var userPausedManually = false
 
-    internal var isInBackground: Boolean = false
+    internal val lifecycleBackground = MutableStateFlow(false)
+    internal var isInBackground: Boolean
+        get() = lifecycleBackground.value
+        set(value) { lifecycleBackground.value = value }
     internal var releaseDecoderOnBackground: Boolean = false
     internal var pendingBackgroundCrashRecovery: Boolean = false
     internal var backgroundCrashSavedPositionMs: Long = 0L
