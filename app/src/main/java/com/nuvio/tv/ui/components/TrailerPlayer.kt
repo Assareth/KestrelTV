@@ -107,20 +107,7 @@ fun TrailerPlayer(
         }
     }
 
-    // Configure player settings when acquired
-    LaunchedEffect(trailerPlayer, muted, cropToFill) {
-        val player = trailerPlayer ?: return@LaunchedEffect
-        player.volume = if (muted) 0f else 1f
-        player.videoScalingMode = if (cropToFill) {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        } else {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-        }
-    }
-
-    LaunchedEffect(isPlaying, trailerUrl, trailerAudioUrl, muted, trailerPlayer) {
-        val player = trailerPlayer ?: return@LaunchedEffect
-        player.volume = if (muted) 0f else 1f
+    TrailerPlaybackEffects(trailerPlayer, muted, isPlaying, trailerUrl, trailerAudioUrl) { player ->
         if (isPlaying && trailerUrl != null) {
             hasRenderedFirstFrame = false
             if (!trailerAudioUrl.isNullOrBlank()) {
@@ -314,5 +301,23 @@ fun TrailerPlayer(
                     }
             )
         }
+    }
+}
+
+@Composable
+internal fun TrailerPlaybackEffects(
+    player: ExoPlayer?,
+    muted: Boolean,
+    isPlaying: Boolean,
+    trailerUrl: String?,
+    trailerAudioUrl: String?,
+    updateSource: suspend (ExoPlayer) -> Unit
+) {
+    if (player == null) return
+    LaunchedEffect(player, muted) {
+        player.volume = if (muted) 0f else 1f
+    }
+    LaunchedEffect(isPlaying, trailerUrl, trailerAudioUrl, player) {
+        updateSource(player)
     }
 }
