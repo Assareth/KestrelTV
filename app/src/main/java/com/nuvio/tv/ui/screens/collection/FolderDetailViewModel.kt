@@ -155,7 +155,7 @@ class FolderDetailViewModel @Inject constructor(
     val trailerPreviewUrls: StateFlow<Map<String, String>> = _trailerPreviewUrls.asStateFlow()
     private val _trailerPreviewAudioUrls = MutableStateFlow<Map<String, String>>(emptyMap())
     val trailerPreviewAudioUrls: StateFlow<Map<String, String>> = _trailerPreviewAudioUrls.asStateFlow()
-    private val trailerPreviewLoadingIds = mutableSetOf<String>()
+    private val trailerPreviewLoadingVersions = mutableMapOf<String, Long>()
     private val trailerPreviewNegativeCache = mutableSetOf<String>()
     private val modernCarouselRowBuildCache = ModernCarouselRowBuildCache()
     private val previewFocus = FolderPreviewFocus { item, fallback ->
@@ -1378,7 +1378,6 @@ class FolderDetailViewModel @Inject constructor(
                 val ytFallback = enrichment.trailers.mapNotNull { it.ytId }.firstOrNull()
                 if (ytFallback != null && previewFocus.activeId == item.id && !_trailerPreviewUrls.value.containsKey(item.id)) {
                     trailerPreviewNegativeCache.remove(item.id)
-                    trailerPreviewLoadingIds.remove(item.id)
                     previewFocus.cancel()
                     val refreshedItem = _uiState.value.tabs
                         .firstNotNullOfOrNull { tab ->
@@ -1461,7 +1460,7 @@ class FolderDetailViewModel @Inject constructor(
         trailerPreviewJob?.cancel()
         trailerPreviewJob = null
         previewFocus.cancel()
-        trailerPreviewLoadingIds.clear()
+        trailerPreviewLoadingVersions.clear()
         _trailerPreviewUrls.value = emptyMap()
         _trailerPreviewAudioUrls.value = emptyMap()
     }
@@ -1478,9 +1477,11 @@ class FolderDetailViewModel @Inject constructor(
         previewFocus.activate(itemId)
         if (itemId in trailerPreviewNegativeCache) return
         if (_trailerPreviewUrls.value.containsKey(itemId)) return
-        if (!trailerPreviewLoadingIds.add(itemId)) return
 
         val requestVersion = previewFocus.version
+        if (trailerPreviewLoadingVersions[itemId] == requestVersion) return
+        trailerPreviewLoadingVersions[itemId] = requestVersion
+
         fun acceptsResult() = performanceRuntime.effectivePolicy.value.toUiEffectsPolicy().acceptsTrailerPreview(
             _uiState.value.focusedPosterBackdropTrailerEnabled, itemId, previewFocus.activeId,
             requestVersion, previewFocus.version
@@ -1539,7 +1540,7 @@ class FolderDetailViewModel @Inject constructor(
                     }
                 }
             } finally {
-                trailerPreviewLoadingIds.remove(itemId)
+                trailerPreviewLoadingVersions.remove(itemId, requestVersion)
             }
         }
     }
