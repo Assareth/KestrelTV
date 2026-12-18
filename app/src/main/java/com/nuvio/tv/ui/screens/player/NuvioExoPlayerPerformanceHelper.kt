@@ -8,10 +8,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ScrubbingModeParameters
+import androidx.media3.exoplayer.upstream.Allocator
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Centralizes all Nuvio ExoPlayer performance enhancements behind a single toggle.
@@ -87,8 +89,14 @@ object NuvioExoPlayerPerformanceHelper {
     var targetBufferSizeMb: Int = 250
 
     // The allocator recycles internally, so only its own counters show what is actually held.
-    @Volatile
-    var liveAllocator: DefaultAllocator? = null
+    private val allocatorRef = AtomicReference<DefaultAllocator?>()
+    var liveAllocator: DefaultAllocator?
+        get() = allocatorRef.get()
+        set(value) { allocatorRef.set(value) }
+
+    internal fun clearLiveAllocator(owner: Allocator?) {
+        if (owner is DefaultAllocator) allocatorRef.compareAndSet(owner, null)
+    }
 
     @Volatile
     var calculatedMemoryUsageMb: Int = 0

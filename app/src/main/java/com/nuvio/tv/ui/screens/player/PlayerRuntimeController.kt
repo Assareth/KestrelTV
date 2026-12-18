@@ -286,15 +286,10 @@ class PlayerRuntimeController(
         playerSession.close()
     }
 
-    // These are process wide, so without this the exited player stays reachable until the next one
-    // replaces them; the identity checks keep a player that has already started from losing its own.
+    // Do not clear the process-wide provider of a player that has already started.
     private fun releaseProcessWideReferences() {
         if (PlayerMediaSourceFactory.vodCachePlayheadBytesProvider === vodCachePlayheadBytesProvider) {
             PlayerMediaSourceFactory.vodCachePlayheadBytesProvider = null
-        }
-        val ownAllocator = _loadControl?.allocator
-        if (ownAllocator != null && NuvioExoPlayerPerformanceHelper.liveAllocator === ownAllocator) {
-            NuvioExoPlayerPerformanceHelper.liveAllocator = null
         }
     }
 

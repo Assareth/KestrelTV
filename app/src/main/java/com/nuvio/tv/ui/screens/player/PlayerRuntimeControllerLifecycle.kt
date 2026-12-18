@@ -112,8 +112,7 @@ internal fun PlayerRuntimeController.releasePlayer(
     }
     _exoPlayer = null
     activeAssVideoEffect = null
-    _loadControl = null
-    currentBitrateAwareLoadControl = null
+    releaseLoadControl()
     currentParallelChunkOverheadMb = 0
     ffmpegAudioRenderer = null
     updateAudioControlAvailability()
@@ -139,4 +138,10 @@ internal fun PlayerRuntimeController.notifyAudioSessionUpdate(active: Boolean) {
             e.printStackTrace()
         }
     }
+}
+
+internal fun PlayerRuntimeController.releaseLoadControl() {
+    NuvioExoPlayerPerformanceHelper.clearLiveAllocator(_loadControl?.allocator)
+    _loadControl = null
+    currentBitrateAwareLoadControl = null
 }
