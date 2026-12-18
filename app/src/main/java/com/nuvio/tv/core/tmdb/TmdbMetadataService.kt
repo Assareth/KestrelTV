@@ -1,5 +1,8 @@
 package com.nuvio.tv.core.tmdb
 
+import com.nuvio.tv.core.performance.PerformanceRuntime
+import com.nuvio.tv.core.performance.ResultCaches
+import com.nuvio.tv.core.performance.ResultKind
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
@@ -48,26 +51,36 @@ private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
 @Singleton
 class TmdbMetadataService(
     private val tmdbApi: TmdbApi,
-    private val ioDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    caches: ResultCaches = ResultCaches()
 ) {
     @Inject
-    constructor(tmdbApi: TmdbApi) : this(tmdbApi, Dispatchers.IO)
+    constructor(tmdbApi: TmdbApi, runtime: PerformanceRuntime) : this(tmdbApi, Dispatchers.IO, runtime.resultCaches)
 
-    // In-memory caches
-    private val enrichmentCache = ConcurrentHashMap<String, TmdbEnrichment>()
-    private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
+    private val enrichmentCache = caches.create<TmdbEnrichment>(ResultKind.METADATA) {
+        1L + it.genres.size + it.directorMembers.size + it.writerMembers.size + it.castMembers.size +
+            it.director.size + it.writer.size + it.productionCompanies.size + it.networks.size +
+            it.countries.orEmpty().size + it.alternativeTitles.size + it.trailers.size
+    }
+    private val episodeCache = caches.create<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>(ResultKind.EPISODES) { 1L + it.size }
+    private val personCache = caches.create<PersonDetail>(ResultKind.METADATA) {
+        1L + it.movieCredits.previewWeight() + it.tvCredits.previewWeight()
+    }
+    private val moreLikeThisCache = caches.create<List<MetaPreview>>(ResultKind.METADATA) { 1L + it.previewWeight() }
+    private val entityHeaderCache = caches.create<TmdbEntityHeader>(ResultKind.HEADER)
+    private val entityRailCache = caches.create<List<MetaPreview>>(ResultKind.METADATA) { 1L + it.previewWeight() }
+    private val entityBrowseCache = caches.create<TmdbEntityBrowseData>(ResultKind.METADATA) {
+        2L + it.rails.sumOf { rail -> 1L + rail.items.previewWeight() }
+    }
+    private val collectionCache = caches.create<TmdbMovieCollection>(ResultKind.METADATA) { 1L + it.items.previewWeight() }
+
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
-    private val personCache = ConcurrentHashMap<String, PersonDetail>()
-    private val moreLikeThisCache = ConcurrentHashMap<String, List<MetaPreview>>()
-    private val entityHeaderCache = ConcurrentHashMap<String, TmdbEntityHeader>()
-    private val entityRailCache = ConcurrentHashMap<String, List<MetaPreview>>()
-    private val entityBrowseCache = ConcurrentHashMap<String, TmdbEntityBrowseData>()
 
     /** The original title from an enrichment that is already in memory; TMDB is not asked. */
     fun cachedOriginalTitle(tmdbId: String, contentType: ContentType): String? {
         val prefix = "$tmdbId:${contentType.name}:"
-        return enrichmentCache.entries.firstOrNull { it.key.startsWith(prefix) }?.value?.originalTitle
+        return enrichmentCache.firstWithPrefix(prefix) { it.originalTitle != null }?.originalTitle
     }
 
     suspend fun fetchEnrichment(
@@ -781,8 +794,6 @@ class TmdbMetadataService(
             emptyList()
         }
     }
-
-    private val collectionCache = ConcurrentHashMap<String, TmdbMovieCollection>()
 
     suspend fun fetchMovieCollection(
         collectionId: Int,
@@ -1850,4 +1861,14 @@ internal fun resolveDisplayLabel(
 
     // Otherwise fallback to whatever non-null exists
     return fallback ?: originalLabel ?: name
+}
+
+internal fun List<MetaPreview>.previewWeight(): Int {
+    var weight = 0L
+    for (preview in this) {
+        weight += 1L + preview.genres.size + preview.director.size + preview.writer.size +
+            preview.links.size + preview.trailers.size + preview.trailerYtIds.size
+        if (weight >= Int.MAX_VALUE) return Int.MAX_VALUE
+    }
+    return weight.toInt()
 }

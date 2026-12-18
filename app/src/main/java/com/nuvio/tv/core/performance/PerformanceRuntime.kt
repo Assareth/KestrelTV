@@ -26,6 +26,10 @@ class PerformanceRuntime
                 requestedProfile = preferences.read(),
             )
 
+        internal val resultCaches = ResultCaches().apply {
+            resize(state.policy.effectiveTier, state.policy.memoryPressure)
+        }
+
         private val _selectedProfile = MutableStateFlow(state.policy.requestedProfile)
         private val _effectivePolicy = MutableStateFlow(state.policy)
         private val _advancedSignals = MutableStateFlow(AdvancedSignals())
@@ -129,6 +133,7 @@ class PerformanceRuntime
                 _selectedProfile.value = newState.policy.requestedProfile
             }
             if (newState.policy != _effectivePolicy.value) {
+                resultCaches.resize(newState.policy.effectiveTier, newState.policy.memoryPressure)
                 _effectivePolicy.value = newState.policy
             }
             if (newState.policy.image != previous.policy.image) {

@@ -1,5 +1,9 @@
 package com.nuvio.tv.core.tmdb
 
+import com.nuvio.tv.core.performance.MemoryPressure
+import com.nuvio.tv.core.performance.PerformanceTier
+import com.nuvio.tv.core.performance.ResultCacheRuntimeFixture
+import com.nuvio.tv.core.performance.ResultCaches
 import com.nuvio.tv.data.remote.api.TmdbAggregateCastMember
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbAggregateRole
@@ -27,6 +31,8 @@ import com.nuvio.tv.data.remote.api.TmdbSeasonResponse
 import com.nuvio.tv.data.remote.api.TmdbTvContentRatingsResponse
 import com.nuvio.tv.data.remote.api.TmdbVideosResponse
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.MetaPreview
+import io.mockk.every
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -49,6 +55,63 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TmdbMetadataServiceTest {
+    @Test
+    fun nestedPreviewWeightSaturatesInsteadOfWrapping() {
+        val preview = mockk<MetaPreview>(relaxed = true)
+        every { preview.genres } returns java.util.Collections.nCopies(Int.MAX_VALUE / 2, "genre")
+        assertEquals(Int.MAX_VALUE, listOf(preview, preview).previewWeight())
+    }
+
+    @Test
+    fun oversizedSeasonIsReturnedButNotRetained() = runTest {
+        val api = mockk<TmdbApi>()
+        val episodes = (1..513).map { TmdbEpisode(episodeNumber = it, name = "Episode $it") }
+        coEvery { api.getTvSeasonDetails(any(), any(), any(), any()) } returns
+            Response.success(TmdbSeasonResponse(seasonNumber = 1, episodes = episodes))
+        val caches = ResultCaches()
+        caches.resize(PerformanceTier.ULTRA_LITE, MemoryPressure.NONE)
+        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), caches)
+        repeat(2) { assertEquals(513, service.fetchEpisodeEnrichment("42", listOf(1), "en").size) }
+        coVerify(exactly = 2) { api.getTvSeasonDetails(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun enrichmentLruPreservesLanguagesAndOriginalTitleUntilEvicted() =
+        runTest {
+            val api = mockk<TmdbApi>()
+            val calls = AtomicInteger()
+            coEvery { api.getMovieDetails(any(), any(), any()) } answers {
+                calls.incrementAndGet()
+                Response.success(TmdbDetailsResponse(id = 10, originalTitle = if (thirdArg<String?>()?.startsWith("it") == true) null else "Original", runtime = 100))
+            }
+            coEvery { api.getMovieCredits(any(), any(), any()) } returns Response.success(TmdbCreditsResponse())
+            coEvery { api.getMovieImages(any(), any(), any()) } returns Response.success(TmdbImagesResponse())
+            coEvery { api.getMovieReleaseDates(any(), any()) } returns Response.success(TmdbMovieReleaseDatesResponse())
+            coEvery { api.getMovieVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 10))
+
+            val caches = ResultCaches()
+            caches.resize(PerformanceTier.ULTRA_LITE, MemoryPressure.NONE)
+            val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), caches)
+
+            suspend fun load(
+                id: Int,
+                language: String = "en",
+            ) = service.fetchEnrichment(id.toString(), ContentType.MOVIE, language)
+            load(1)
+            load(1, "it")
+            val before = calls.get()
+            load(1)
+            assertEquals(before, calls.get())
+            assertTrue(before >= 2)
+            repeat(3) { assertEquals("Original", service.cachedOriginalTitle("1", ContentType.MOVIE)) }
+            for (id in 2..500) load(id)
+            assertNull(service.cachedOriginalTitle("1", ContentType.MOVIE))
+            val after = calls.get()
+            load(1)
+            assertTrue(calls.get() > after)
+            caches.resize(PerformanceTier.BALANCED, MemoryPressure.CRITICAL)
+            assertNull(service.cachedOriginalTitle("1", ContentType.MOVIE))
+        }
 
     @Test
     fun `fetchEnrichment maps tmdb ids onto production and network companies`() = runTest {
@@ -166,7 +229,8 @@ class TmdbMetadataServiceTest {
         }
         coEvery { api.getMovieVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 10))
 
-        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler))
+        val pressure = ResultCacheRuntimeFixture()
+        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler), pressure.caches)
 
         val first = async { service.fetchEnrichment(tmdbId = "10", contentType = ContentType.MOVIE, language = "en") }
         val second = async { service.fetchEnrichment(tmdbId = "10", contentType = ContentType.MOVIE, language = "en") }
@@ -174,6 +238,7 @@ class TmdbMetadataServiceTest {
         advanceUntilIdle()
         assertEquals(1, detailsCalls)
 
+        pressure.critical()
         gate.complete(Unit)
         val results = awaitAll(first, second)
 
@@ -181,7 +246,14 @@ class TmdbMetadataServiceTest {
         assertEquals(1, creditsCalls)
         assertEquals(1, imagesCalls)
         assertEquals(1, releaseCalls)
+        assertNotNull(results[0])
         assertEquals(results[0], results[1])
+
+        pressure.recover()
+        repeat(2) {
+            assertEquals(results[0], service.fetchEnrichment("10", ContentType.MOVIE, "en"))
+            assertEquals(2, detailsCalls)
+        }
     }
 
     @Test
