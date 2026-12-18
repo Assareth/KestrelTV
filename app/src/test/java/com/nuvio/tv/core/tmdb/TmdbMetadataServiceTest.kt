@@ -30,6 +30,8 @@ import com.nuvio.tv.data.remote.api.TmdbSeasonResponse
 import com.nuvio.tv.data.remote.api.TmdbTvContentRatingsResponse
 import com.nuvio.tv.data.remote.api.TmdbVideosResponse
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.MetaPreview
+import io.mockk.every
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -52,6 +54,13 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TmdbMetadataServiceTest {
+    @Test
+    fun nestedPreviewWeightSaturatesInsteadOfWrapping() {
+        val preview = mockk<MetaPreview>(relaxed = true)
+        every { preview.genres } returns java.util.Collections.nCopies(Int.MAX_VALUE / 2, "genre")
+        assertEquals(Int.MAX_VALUE, listOf(preview, preview).previewWeight())
+    }
+
     @Test
     fun oversizedSeasonIsReturnedButNotRetained() = runTest {
         val api = mockk<TmdbApi>()

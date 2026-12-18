@@ -15,7 +15,7 @@ class ResultCaches {
     private fun limit(kind: ResultKind) = kind.base * scale * pressurePercent / 100
 
     @Synchronized
-    internal fun <V : Any> create(kind: ResultKind, cost: (V) -> Int = { 1 }): ResultCache<V> =
+    internal fun <V : Any> create(kind: ResultKind, cost: (V) -> Long = { 1 }): ResultCache<V> =
         ResultCache(limit(kind), cost).also { caches[it] = kind }
 
     @Synchronized
@@ -36,7 +36,7 @@ class ResultCaches {
     }
 }
 
-internal class ResultCache<V : Any>(private var limit: Int, private val cost: (V) -> Int) {
+internal class ResultCache<V : Any>(private var limit: Int, private val cost: (V) -> Long) {
     private class Entry<V>(val value: V, val weight: Int)
     private val entries = LinkedHashMap<String, Entry<V>>(16, 0.75f, true)
     @Volatile var weight = 0
@@ -52,7 +52,7 @@ internal class ResultCache<V : Any>(private var limit: Int, private val cost: (V
     }
 
     operator fun set(key: String, value: V) {
-        val size = cost(value).coerceAtLeast(1)
+        val size = cost(value).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
         synchronized(this) {
             weight -= entries.remove(key)?.weight ?: 0
             if (size > limit) return

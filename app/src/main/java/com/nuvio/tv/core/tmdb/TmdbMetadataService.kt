@@ -58,21 +58,21 @@ class TmdbMetadataService(
     constructor(tmdbApi: TmdbApi, runtime: PerformanceRuntime) : this(tmdbApi, Dispatchers.IO, runtime.resultCaches)
 
     private val enrichmentCache = caches.create<TmdbEnrichment>(ResultKind.METADATA) {
-        1 + it.genres.size + it.directorMembers.size + it.writerMembers.size + it.castMembers.size +
+        1L + it.genres.size + it.directorMembers.size + it.writerMembers.size + it.castMembers.size +
             it.director.size + it.writer.size + it.productionCompanies.size + it.networks.size +
             it.countries.orEmpty().size + it.alternativeTitles.size + it.trailers.size
     }
-    private val episodeCache = caches.create<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>(ResultKind.EPISODES) { 1 + it.size }
+    private val episodeCache = caches.create<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>(ResultKind.EPISODES) { 1L + it.size }
     private val personCache = caches.create<PersonDetail>(ResultKind.METADATA) {
-        1 + it.movieCredits.previewWeight() + it.tvCredits.previewWeight()
+        1L + it.movieCredits.previewWeight() + it.tvCredits.previewWeight()
     }
-    private val moreLikeThisCache = caches.create<List<MetaPreview>>(ResultKind.METADATA) { 1 + it.previewWeight() }
+    private val moreLikeThisCache = caches.create<List<MetaPreview>>(ResultKind.METADATA) { 1L + it.previewWeight() }
     private val entityHeaderCache = caches.create<TmdbEntityHeader>(ResultKind.HEADER)
-    private val entityRailCache = caches.create<List<MetaPreview>>(ResultKind.METADATA) { 1 + it.previewWeight() }
+    private val entityRailCache = caches.create<List<MetaPreview>>(ResultKind.METADATA) { 1L + it.previewWeight() }
     private val entityBrowseCache = caches.create<TmdbEntityBrowseData>(ResultKind.METADATA) {
-        2 + it.rails.sumOf { rail -> 1 + rail.items.previewWeight() }
+        2L + it.rails.sumOf { rail -> 1L + rail.items.previewWeight() }
     }
-    private val collectionCache = caches.create<TmdbMovieCollection>(ResultKind.METADATA) { 1 + it.items.previewWeight() }
+    private val collectionCache = caches.create<TmdbMovieCollection>(ResultKind.METADATA) { 1L + it.items.previewWeight() }
 
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
@@ -1863,6 +1863,12 @@ internal fun resolveDisplayLabel(
     return fallback ?: originalLabel ?: name
 }
 
-private fun List<MetaPreview>.previewWeight(): Int = sumOf {
-    1 + it.genres.size + it.director.size + it.writer.size + it.links.size + it.trailers.size + it.trailerYtIds.size
+internal fun List<MetaPreview>.previewWeight(): Int {
+    var weight = 0L
+    for (preview in this) {
+        weight += 1L + preview.genres.size + preview.director.size + preview.writer.size +
+            preview.links.size + preview.trailers.size + preview.trailerYtIds.size
+        if (weight >= Int.MAX_VALUE) return Int.MAX_VALUE
+    }
+    return weight.toInt()
 }

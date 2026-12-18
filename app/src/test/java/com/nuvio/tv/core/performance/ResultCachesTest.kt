@@ -5,10 +5,17 @@ import org.junit.Test
 import java.util.concurrent.Executors
 
 class ResultCachesTest {
+    @Test fun oversizedLongCostIsNotTruncatedToOne() {
+        val cache = ResultCaches().create<Long>(ResultKind.METADATA) { it }
+        cache["large"] = Int.MAX_VALUE.toLong() + 1
+        assertNull(cache["large"])
+        assertEquals(0, cache.weight)
+    }
+
     @Test fun weightedLruAndPressure() {
         val policy = ResultCaches()
         policy.resize(PerformanceTier.ULTRA_LITE, MemoryPressure.NONE)
-        val cache = policy.create<Int>(ResultKind.TRAILER) { it }
+        val cache = policy.create<Int>(ResultKind.TRAILER) { it.toLong() }
         cache["a"] = 8
         cache["b"] = 8
         assertEquals(8, cache["a"])
