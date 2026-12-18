@@ -300,7 +300,7 @@ internal fun PlayerRuntimeController.resumeForLifecycle() {
             _uiState.update { it.copy(pendingSeekPosition = savedPosition) }
         }
         if (currentStreamUrl.isNotEmpty()) {
-            reinitializeCurrentStream(startPaused = true)
+            reinitializeCurrentStream(startPaused = true, requireForeground = true)
         }
         return
     }

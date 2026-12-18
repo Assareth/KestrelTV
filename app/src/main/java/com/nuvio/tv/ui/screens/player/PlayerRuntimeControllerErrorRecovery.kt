@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import com.nuvio.tv.R
 import com.nuvio.tv.core.util.findCause
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -42,7 +43,6 @@ internal fun PlayerRuntimeController.attemptStartupRecovery(
     if (!isRetryablePlaybackError(error)) return false
     if (startupRetryCount >= MAX_STARTUP_AUTO_RETRIES) return false
 
-    val paused = userPausedManually
     val attempt = startupRetryCount
     startupRetryCount++
 
@@ -51,8 +51,7 @@ internal fun PlayerRuntimeController.attemptStartupRecovery(
         "Startup recovery ${attempt + 1}/$MAX_STARTUP_AUTO_RETRIES after ${RETRY_DELAY_MS}ms for: $detailedError"
     )
 
-    errorRetryJob?.cancel()
-    errorRetryJob = scope.launch {
+    schedulePlaybackRetry(lightweight = false, savedPosition = _exoPlayer?.currentPosition ?: 0L) {
         _uiState.update {
             it.copy(
                 error = null,
@@ -62,11 +61,6 @@ internal fun PlayerRuntimeController.attemptStartupRecovery(
                 showPauseOverlay = false
             )
         }
-
-        delay(RETRY_DELAY_MS)
-
-        releasePlayer(flushPlaybackState = false)
-        reinitializeCurrentStream(startPaused = paused)
     }
     return true
 }
@@ -254,7 +248,6 @@ internal fun PlayerRuntimeController.attemptAutoRetry(
     if (!isRetryablePlaybackError(error)) return false
     if (errorRetryCount >= MAX_AUTO_RETRIES) return false
 
-    val paused = userPausedManually
     val attempt = errorRetryCount
     errorRetryCount++
 
@@ -267,8 +260,7 @@ internal fun PlayerRuntimeController.attemptAutoRetry(
     val savedPosition = _exoPlayer?.currentPosition?.takeIf { it > 0L } ?: 0L
     val isFirstAttempt = attempt == 0
 
-    errorRetryJob?.cancel()
-    errorRetryJob = scope.launch {
+    schedulePlaybackRetry(isFirstAttempt, savedPosition) {
         _uiState.update {
             it.copy(
                 error = null,
@@ -276,36 +268,49 @@ internal fun PlayerRuntimeController.attemptAutoRetry(
                 showPauseOverlay = false
             )
         }
+    }
+    return true
+}
 
+internal fun PlayerRuntimeController.invalidatePendingMediaRetries(): Long {
+    errorRetryJob?.cancel()
+    errorRetryJob = null
+    val next = mediaSourceGeneration + 1L
+    mediaSourceGeneration = next
+    return next
+}
+
+private fun PlayerRuntimeController.schedulePlaybackRetry(
+    lightweight: Boolean,
+    savedPosition: Long,
+    showOverlay: () -> Unit
+) {
+    val player = _exoPlayer
+    val streamUrl = currentStreamUrl
+    val generation = mediaSourceGeneration
+    errorRetryJob?.cancel()
+    errorRetryJob = scope.launch {
+        showOverlay()
         delay(RETRY_DELAY_MS)
+        // Release and stream switches cancel this job, including while it waits for resume.
+        lifecycleBackground.first { !it }
+        if (_exoPlayer !== player || currentStreamUrl != streamUrl || mediaSourceGeneration != generation) {
+            return@launch
+        }
 
-        if (isFirstAttempt) {
-            // Lightweight recovery: re-prepare the same source without destroying the player.
-            val player = _exoPlayer
-            if (player != null) {
-                if (savedPosition > 0L) {
-                    player.seekTo((savedPosition - 1).coerceAtLeast(0L))
-                }
-                player.prepare()
-                // Only resume playback if the user hadn't paused.
-                player.playWhenReady = !paused
-            } else {
-                releasePlayer(flushPlaybackState = false)
-                if (savedPosition > 0L) {
-                    _uiState.update { it.copy(pendingSeekPosition = savedPosition) }
-                }
-                reinitializeCurrentStream(startPaused = paused)
-            }
+        val paused = userPausedManually
+        if (lightweight && player != null) {
+            if (savedPosition > 0L) player.seekTo(savedPosition - 1)
+            player.prepare()
+            player.playWhenReady = !paused
         } else {
-            // Full teardown — clears any corrupt decoder/internal state.
             releasePlayer(flushPlaybackState = false)
             if (savedPosition > 0L) {
                 _uiState.update { it.copy(pendingSeekPosition = savedPosition) }
             }
-            reinitializeCurrentStream(startPaused = paused)
+            reinitializeCurrentStream(startPaused = paused, requireForeground = true)
         }
     }
-    return true
 }
 
 /**

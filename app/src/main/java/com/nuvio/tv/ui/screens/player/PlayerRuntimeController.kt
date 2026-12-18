@@ -286,15 +286,10 @@ class PlayerRuntimeController(
         playerSession.close()
     }
 
-    // These are process wide, so without this the exited player stays reachable until the next one
-    // replaces them; the identity checks keep a player that has already started from losing its own.
+    // Do not clear the process-wide provider of a player that has already started.
     private fun releaseProcessWideReferences() {
         if (PlayerMediaSourceFactory.vodCachePlayheadBytesProvider === vodCachePlayheadBytesProvider) {
             PlayerMediaSourceFactory.vodCachePlayheadBytesProvider = null
-        }
-        val ownAllocator = _loadControl?.allocator
-        if (ownAllocator != null && NuvioExoPlayerPerformanceHelper.liveAllocator === ownAllocator) {
-            NuvioExoPlayerPerformanceHelper.liveAllocator = null
         }
     }
 
@@ -526,7 +521,10 @@ class PlayerRuntimeController(
     internal var nextEpisodePreloadTriggered: Boolean = false
     internal var userPausedManually = false
 
-    internal var isInBackground: Boolean = false
+    internal val lifecycleBackground = MutableStateFlow(false)
+    internal var isInBackground: Boolean
+        get() = lifecycleBackground.value
+        set(value) { lifecycleBackground.value = value }
     internal var releaseDecoderOnBackground: Boolean = false
     internal var pendingBackgroundCrashRecovery: Boolean = false
     internal var backgroundCrashSavedPositionMs: Long = 0L
@@ -682,6 +680,7 @@ class PlayerRuntimeController(
     internal var errorRetryCount: Int = 0
     internal var consecutiveAutoPlayCount: Int = 0
     internal var errorRetryJob: Job? = null
+    internal var mediaSourceGeneration: Long = 0L
     internal var stableProgressResetJob: Job? = null
     @Volatile internal var currentPlayerSettingsForReport: PlayerSettings = PlayerSettings()
     @Volatile internal var hasObservedPlayerSettings: Boolean = false
