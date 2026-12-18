@@ -2,11 +2,6 @@ package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,13 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn
@@ -439,32 +434,10 @@ fun SkeletonPill(
 
 @Composable
 fun rememberShimmerBrush(backdropAware: Boolean = false): Brush {
-    val shimmerColors = if (backdropAware) {
-        listOf(
-            NuvioTheme.colors.TextPrimary.copy(alpha = 0.08f),
-            NuvioTheme.colors.TextPrimary.copy(alpha = 0.20f),
-            NuvioTheme.colors.TextPrimary.copy(alpha = 0.08f)
-        )
+    val color = if (backdropAware) {
+        NuvioTheme.colors.TextPrimary.copy(alpha = 0.12f)
     } else {
-        listOf(
-            NuvioTheme.colors.SurfaceVariant.copy(alpha = 0.30f),
-            NuvioTheme.colors.SurfaceVariant.copy(alpha = 0.60f),
-            NuvioTheme.colors.SurfaceVariant.copy(alpha = 0.30f)
-        )
+        NuvioTheme.colors.SurfaceVariant.copy(alpha = 0.35f)
     }
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val translate by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing)
-        ),
-        label = "shimmer_translate"
-    )
-
-    return Brush.linearGradient(
-        colors = shimmerColors,
-        start = Offset(translate - 1000f, 0f),
-        end = Offset(translate, 0f)
-    )
+    return remember(color) { SolidColor(color) }
 }

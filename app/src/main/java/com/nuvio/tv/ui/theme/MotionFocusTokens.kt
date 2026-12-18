@@ -63,20 +63,20 @@ object NuvioMotion {
     val tokens = NuvioMotionTokens(
         durations = NuvioMotionDurations(
             instant = 0,
-            quick = 125,
-            fast = 180,
-            medium = 350,
-            slow = 450,
-            overlay = 400,
-            sidebarLabelIn = 125,
-            sidebarLabelOut = 145,
-            sidebarPanelIn = 345,
-            sidebarPanelOut = 385,
-            sidebarBloomOut = 395,
-            sidebarEnter = 385,
-            sidebarExit = 145,
-            hero = 450,
-            shimmer = 1200
+            quick = 0,
+            fast = 0,
+            medium = 0,
+            slow = 0,
+            overlay = 0,
+            sidebarLabelIn = 0,
+            sidebarLabelOut = 0,
+            sidebarPanelIn = 0,
+            sidebarPanelOut = 0,
+            sidebarBloomOut = 0,
+            sidebarEnter = 0,
+            sidebarExit = 0,
+            hero = 0,
+            shimmer = 0
         ),
         easings = NuvioMotionEasings(
             standard = FastOutSlowInEasing,
@@ -84,19 +84,19 @@ object NuvioMotion {
             decelerate = LinearOutSlowInEasing,
             accelerate = CubicBezierEasing(0.4f, 0f, 1f, 1f)
         ),
-        focusScale = 1.02f,
-        selectedScale = 1.01f,
-        pressedScale = 0.98f,
+        focusScale = 1f,
+        selectedScale = 1f,
+        pressedScale = 1f,
         reducedMotionScale = 1f
     )
 
-    fun <T> quickTween(): TweenSpec<T> = tween(tokens.durations.quick, easing = tokens.easings.standard)
+    fun <T> quickTween(): TweenSpec<T> = tween(0)
 
-    fun <T> focusTween(): TweenSpec<T> = tween(tokens.durations.fast, easing = tokens.easings.standard)
+    fun <T> focusTween(): TweenSpec<T> = tween(0)
 
-    fun <T> mediumTween(): TweenSpec<T> = tween(tokens.durations.medium, easing = tokens.easings.standard)
+    fun <T> mediumTween(): TweenSpec<T> = tween(0)
 
-    fun <T> slowTween(): TweenSpec<T> = tween(tokens.durations.slow, easing = tokens.easings.decelerate)
+    fun <T> slowTween(): TweenSpec<T> = tween(0)
 
     fun <T> focusSpring(): SpringSpec<T> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -106,9 +106,9 @@ object NuvioMotion {
 
 object NuvioFocus {
     val tokens = NuvioFocusTokens(
-        scale = 1.02f,
-        subtleScale = 1.01f,
-        pressedScale = 0.98f,
+        scale = 1f,
+        subtleScale = 1f,
+        pressedScale = 1f,
         disabledScale = 1f,
         scrollViewportTarget = 0.42f,
         longPressInitialDelayMillis = 360L,

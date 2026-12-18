@@ -283,7 +283,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val focusedPosterBackdropExpandEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[focusedPosterBackdropExpandEnabledKey] ?: true
+        prefs[focusedPosterBackdropExpandEnabledKey] ?: false
     }
 
     val focusedPosterBackdropExpandDelaySeconds: Flow<Int> = profileFlow { prefs ->
@@ -349,7 +349,7 @@ class LayoutPreferenceDataStore @Inject constructor(
         factory.get(profileId, FEATURE).data.map { it[randomEpisodeEnabledKey] ?: false }
 
     val startupSplashEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[startupSplashEnabledKey] ?: true
+        prefs[startupSplashEnabledKey] ?: false
     }
 
     val alwaysShowLandscapeClearlogo: Flow<Boolean> = profileFlow { prefs ->
@@ -361,9 +361,9 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val episodeOptionsOverlayStyle: Flow<EpisodeOptionsOverlayStyle> = profileFlow { prefs ->
-        val stored = prefs[episodeOptionsOverlayStyleKey] ?: EpisodeOptionsOverlayStyle.BLUR.name
+        val stored = prefs[episodeOptionsOverlayStyleKey] ?: EpisodeOptionsOverlayStyle.NONE.name
         runCatching { EpisodeOptionsOverlayStyle.valueOf(stored) }
-            .getOrDefault(EpisodeOptionsOverlayStyle.BLUR)
+            .getOrDefault(EpisodeOptionsOverlayStyle.NONE)
     }
 
     val homeImdbRatingsVisibility: Flow<HomeImdbRatingsVisibility> = profileFlow { prefs ->
@@ -422,11 +422,11 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val smoothBringIntoViewEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[smoothBringIntoViewEnabledKey] ?: true
+        prefs[smoothBringIntoViewEnabledKey] ?: false
     }
 
     val fastHorizontalNavigationEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[fastHorizontalNavigationEnabledKey] ?: false
+        prefs[fastHorizontalNavigationEnabledKey] ?: true
     }
 
     val followAddonsOrder: Flow<Boolean> = profileFlow { prefs ->

@@ -2,7 +2,9 @@ package com.nuvio.tv.data.remote.supabase
 
 import android.content.Context
 import android.util.Log
+import com.nuvio.tv.core.auth.hasConfiguredBackend
 import com.nuvio.tv.data.local.MemberCatalogStorage
+import com.nuvio.tv.domain.model.ServerConfiguration
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
@@ -46,6 +48,7 @@ data class ProfileBackgroundCatalogItem(
 class ProfileBackgroundRepository @Inject constructor(
     private val postgrest: Postgrest,
     private val storage: Storage,
+    private val serverConfiguration: ServerConfiguration,
     private val memberCatalogStorage: MemberCatalogStorage,
     @ApplicationContext private val context: Context
 ) {
@@ -61,6 +64,7 @@ class ProfileBackgroundRepository @Inject constructor(
 
     fun ensureLoaded() {
         hydrateFromCacheIfNeeded()
+        if (!serverConfiguration.hasConfiguredBackend()) return
         if (remoteLoaded || catalogLoadJob?.isActive == true) return
         catalogLoadJob = scope.launch {
             try {
