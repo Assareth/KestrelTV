@@ -3,7 +3,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
-import com.nuvio.tv.core.performance.SpoilerMaskMode
+import com.nuvio.tv.ui.util.spoilerImageRequest
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -397,21 +397,24 @@ private fun NextEpisodeThumbnail(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val imageRequest = remember(context, thumbnail, blurred) {
-        ImageRequest.Builder(context)
-            .data(thumbnail)
-            .crossfade(true)
-            .apply {
-                if (blurred) transformations(BlurTransformation())
-            }
-            .build()
+    val thumbnailMask = LocalUiEffectsPolicy.current.spoilerMaskMode(blurred)
+    val imageRequest = remember(context, thumbnail, thumbnailMask) {
+        spoilerImageRequest(thumbnailMask) { blur ->
+            ImageRequest.Builder(context)
+                .data(thumbnail)
+                .crossfade(true)
+                .apply {
+                    if (blur) transformations(BlurTransformation())
+                }
+                .build()
+        }
     }
     Box(
         modifier = modifier
             .size(width = 112.dp, height = 64.dp)
             .clip(RoundedCornerShape(9.dp)),
     ) {
-        if (LocalUiEffectsPolicy.current.spoilerMaskMode(blurred) == SpoilerMaskMode.OPAQUE) {
+        if (imageRequest == null) {
             Box(Modifier.fillMaxSize().background(Color.Black))
         } else AsyncImage(
             model = imageRequest,

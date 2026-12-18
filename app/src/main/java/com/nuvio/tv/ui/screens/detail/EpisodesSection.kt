@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.detail
 
 import com.nuvio.tv.ui.theme.rememberPolicyPrefetchStrategy
 import com.nuvio.tv.ui.theme.LocalUiEffectsPolicy
+import com.nuvio.tv.ui.util.spoilerImageRequest
 import com.nuvio.tv.core.performance.SpoilerMaskMode
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -751,17 +752,20 @@ private fun EpisodeCard(
     val badgeShape = remember(cardMetrics.episodeBadgeCornerRadius) { RoundedCornerShape(cardMetrics.episodeBadgeCornerRadius) }
     val progressBgColor = remember { Color.Black.copy(alpha = 0.45f) }
     val notStartedBadgeColor = remember(textSecondary) { textSecondary.copy(alpha = 0.9f) }
-    val thumbnailRequest = remember(context, episode.thumbnail, thumbnailWidthPx, thumbnailHeightPx, shouldBlur) {
-        ImageRequest.Builder(context)
-            .data(episode.thumbnail)
-            .crossfade(true)
-            .size(width = thumbnailWidthPx, height = thumbnailHeightPx)
-            .apply {
-                if (shouldBlur) {
-                    transformations(com.nuvio.tv.ui.util.BlurTransformation())
+    val thumbnailMask = LocalUiEffectsPolicy.current.spoilerMaskMode(shouldBlur)
+    val thumbnailRequest = remember(context, episode.thumbnail, thumbnailWidthPx, thumbnailHeightPx, thumbnailMask) {
+        spoilerImageRequest(thumbnailMask) { blur ->
+            ImageRequest.Builder(context)
+                .data(episode.thumbnail)
+                .crossfade(true)
+                .size(width = thumbnailWidthPx, height = thumbnailHeightPx)
+                .apply {
+                    if (blur) {
+                        transformations(com.nuvio.tv.ui.util.BlurTransformation())
+                    }
                 }
-            }
-            .build()
+                .build()
+        }
     }
     val overlayBackdropWidthPx = remember(configuration, density) {
         with(density) { configuration.screenWidthDp.dp.roundToPx() }
@@ -893,7 +897,7 @@ private fun EpisodeCard(
                 )
         ) {
             val bgPainter = remember(cardBgColor) { androidx.compose.ui.graphics.painter.ColorPainter(cardBgColor) }
-            if (LocalUiEffectsPolicy.current.spoilerMaskMode(shouldBlur) == SpoilerMaskMode.OPAQUE) {
+            if (thumbnailRequest == null) {
                 Box(Modifier.fillMaxSize().background(Color.Black))
             } else AsyncImage(
                 model = thumbnailRequest,
