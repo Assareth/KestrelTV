@@ -39,8 +39,12 @@ jobs:
       - name: Restore signing key
         run: |
           [[ -n "${DEBUG_KEYSTORE_B64}" ]] || { echo "Missing secret KESTREL_DEBUG_KEYSTORE_BASE64" >&2; exit 1; }
-          mkdir -p ~/.android
-          printf '%s' "${DEBUG_KEYSTORE_B64}" | base64 --decode > ~/.android/debug.keystore
+          mkdir -p "${HOME}/.android"
+          printf '%s' "${DEBUG_KEYSTORE_B64}" | tr -d '[:space:]' | base64 --decode > "${HOME}/.android/debug.keystore"
+          echo "ANDROID_USER_HOME=${HOME}/.android" >> "${GITHUB_ENV}"
+          fp="$(keytool -list -v -keystore "${HOME}/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -m1 'SHA256:' | awk '{print tolower($2)}' | tr -d ':')"
+          echo "Restored keystore SHA-256: ${fp}"
+          [[ "${fp}" == "${EXPECTED_SIGNER_SHA256}" ]] || { echo "Restored keystore SHA-256 mismatch: ${fp}" >&2; exit 1; }
 
       - name: Unit tests
         run: ./gradlew :app:testFullDebugUnitTest --console=plain
