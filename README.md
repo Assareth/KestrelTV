@@ -12,6 +12,34 @@
 
 </div>
 
+## Installation
+
+<p align="left">
+  <a href="https://github.com/Assareth/KestrelTV/releases/latest/download/KestrelTV.apk">
+    <img src="https://img.shields.io/badge/Download-KestrelTV.apk%20(Latest)-FF5A5F?style=for-the-badge&logo=android&logoColor=white" alt="Download KestrelTV.apk" />
+  </a>
+</p>
+
+- **Direct download (always latest stable):** [`https://github.com/Assareth/KestrelTV/releases/latest/download/KestrelTV.apk`](https://github.com/Assareth/KestrelTV/releases/latest/download/KestrelTV.apk)
+- **All releases & changelogs:** [github.com/Assareth/KestrelTV/releases](https://github.com/Assareth/KestrelTV/releases)
+
+### Install directly on Android TV / Google TV (no PC, ADB, or USB drive)
+
+1. Open **Google Play Store** on your TV and install **Downloader by AFTVnews** (or another browser/downloader app).
+2. Enable unknown sources for that app: **Settings → Apps → Security & restrictions → Unknown sources** (or **Install unknown apps**) → allow **Downloader**.
+3. Open **Downloader**, enter the direct link below, and press **Go**:
+   ```text
+   https://github.com/Assareth/KestrelTV/releases/latest/download/KestrelTV.apk
+   ```
+4. When the download finishes, select **Install** and open **KestrelTV**.
+
+### Compatibility
+
+- **OS:** Android TV / Google TV, Android 7.0+ (`minSdk 24`, `targetSdk 36`)
+- **Architectures:** Universal APK (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`)
+- **Package ID:** `app.kestrel.tv.debug` (keeps update compatibility with existing field installations)
+- **Build:** R8-minified with embedded ART Baseline Profile
+
 ## Overview & Key Improvements
 
 KestrelTV is derived from [NuvioMedia/NuvioTV](https://github.com/NuvioMedia/NuvioTV) `1.1.1` (`4cb3e3492`) and adapts its visual identity from KestrelMobile (`#0B0C0E` charcoal, `#FF5A5F` coral, `#FFB4B8` light coral, `#F4F4F5` text) while keeping the internal `com.nuvio.tv` package namespace and local-first setup.
