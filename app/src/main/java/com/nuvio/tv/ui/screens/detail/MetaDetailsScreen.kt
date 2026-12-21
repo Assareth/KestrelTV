@@ -3305,8 +3305,9 @@ private fun BackdropLayer(
             AsyncImage(
                 model = heroBackdropRequest,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                alpha = backdropAlphaState.value,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = backdropAlphaState.value },
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
@@ -3314,32 +3315,35 @@ private fun BackdropLayer(
         AsyncImage(
             model = backdropRequest,
             contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            alpha = backdropAlphaState.value,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = backdropAlphaState.value },
             onSuccess = { showHeroBackdropUnderlay = false },
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopEnd
         )
-        TrailerPlayer(
-            trailerUrl = trailerUrl,
-            trailerAudioUrl = trailerAudioUrl,
-            isPlaying = isTrailerPlaying || isBackgroundTrailerPlaying,
-            isPaused = isTrailerPaused || isBackgroundTrailerPaused,
-            seekRequestToken = if (showTrailerControls) trailerSeekToken else 0,
-            seekDeltaMs = if (showTrailerControls) trailerSeekDeltaMs else 0L,
-            onRemoteKey = onTrailerControlKey,
-            onProgressChanged = onTrailerProgressChanged,
-            onEnded = onTrailerEnded,
-            onError = onTrailerEnded,
-            onFirstFrameRendered = { isTrailerRendered = true },
-            cropToFill = isBackgroundTrailerPlaying,
-            autoCropLetterbox = isBackgroundTrailerPlaying,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = if (isAnyTrailerPlaying) trailerAlphaState.value else 1f
-                }
-        )
+        if (isAnyTrailerPlaying && !trailerUrl.isNullOrBlank()) {
+            TrailerPlayer(
+                trailerUrl = trailerUrl,
+                trailerAudioUrl = trailerAudioUrl,
+                isPlaying = isTrailerPlaying || isBackgroundTrailerPlaying,
+                isPaused = isTrailerPaused || isBackgroundTrailerPaused,
+                seekRequestToken = if (showTrailerControls) trailerSeekToken else 0,
+                seekDeltaMs = if (showTrailerControls) trailerSeekDeltaMs else 0L,
+                onRemoteKey = onTrailerControlKey,
+                onProgressChanged = onTrailerProgressChanged,
+                onEnded = onTrailerEnded,
+                onError = onTrailerEnded,
+                onFirstFrameRendered = { isTrailerRendered = true },
+                cropToFill = isBackgroundTrailerPlaying,
+                autoCropLetterbox = isBackgroundTrailerPlaying,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = if (isAnyTrailerPlaying) trailerAlphaState.value else 1f
+                    }
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()

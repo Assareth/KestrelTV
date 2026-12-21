@@ -27,6 +27,7 @@ object SentryInitializer {
     fun start(application: Application, settings: SentrySettingsDataStore) {
         if (started) return
         started = true
+        if (BuildConfig.SENTRY_DSN.trim().isBlank()) return
         val initialEnabled = runBlocking(Dispatchers.IO) {
             settings.enabled.first()
         }

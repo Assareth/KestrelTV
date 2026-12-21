@@ -139,7 +139,8 @@ fun HeroContentSection(
         meta.logo?.let { logo ->
             ImageRequest.Builder(context)
                 .data(logo)
-                .crossfade(true)
+                .size(640, 240)
+                .crossfade(false)
                 .build()
         }
     }

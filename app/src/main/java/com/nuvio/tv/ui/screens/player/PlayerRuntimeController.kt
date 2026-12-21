@@ -653,14 +653,21 @@ class PlayerRuntimeController(
     internal val subtitleDelayUs = AtomicLong(0L)
     // Offset for embedded subtitles from the stream's audio source; never persisted.
     internal val streamSubtitleDelayUs = AtomicLong(0L)
+    private var _pendingPreviewSeekPosition: Long? = null
     internal var pendingPreviewSeekPosition: Long?
-        get() = _uiState.value.pendingPreviewSeekPosition
+        get() = _pendingPreviewSeekPosition
         set(value) {
-            _uiState.update { state ->
-                if (state.pendingPreviewSeekPosition == value) {
-                    state
-                } else {
-                    state.copy(pendingPreviewSeekPosition = value)
+            val wasSeeking = _pendingPreviewSeekPosition != null
+            val isSeeking = value != null
+            _pendingPreviewSeekPosition = value
+            if (wasSeeking != isSeeking) {
+                val uiMarker = if (isSeeking) value else null
+                _uiState.update { state ->
+                    if ((state.pendingPreviewSeekPosition != null) == isSeeking) {
+                        state
+                    } else {
+                        state.copy(pendingPreviewSeekPosition = uiMarker)
+                    }
                 }
             }
         }

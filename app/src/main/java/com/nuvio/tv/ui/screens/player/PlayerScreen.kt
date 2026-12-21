@@ -11,6 +11,8 @@ import android.graphics.RectF
 import com.nuvio.tv.ui.screens.detail.formatPlaybackTime
 import com.nuvio.tv.ui.theme.NuvioMotion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.accentBrush
@@ -1099,10 +1101,17 @@ fun PlayerScreen(
             .padding(end = postPlayRecommendationPlayerPadding, top = postPlayRecommendationPlayerPadding)
             .fillMaxWidth(postPlayRecommendationPlayerWidth)
             .aspectRatio(16f / 9f)
-            .clip(playerSurfaceShape)
-            .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = postPlayRecommendationPlayerBorderAlpha)),
-                playerSurfaceShape
+            .then(
+                if (playerSurfaceIsFullscreen) {
+                    Modifier
+                } else {
+                    Modifier
+                        .clip(playerSurfaceShape)
+                        .border(
+                            BorderStroke(1.dp, Color.White.copy(alpha = postPlayRecommendationPlayerBorderAlpha)),
+                            playerSurfaceShape
+                        )
+                }
             )
             .then(
                 if (transparentLetterbox && playerSurfaceIsFullscreen) Modifier
@@ -1450,11 +1459,16 @@ fun PlayerScreen(
             )
         }
 
-        val skipButtonBottomPadding by animateDpAsState(
-            targetValue = if (uiState.showControls) 122.dp else 30.dp,
-            animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
-            label = "skipButtonBottomPadding"
-        )
+        val skipButtonTargetBottomPadding = if (uiState.showControls) 122.dp else 30.dp
+        val skipButtonBottomPadding = if (uiState.activeSkipInterval != null && !uiState.skipIntervalDismissed) {
+            animateDpAsState(
+                targetValue = skipButtonTargetBottomPadding,
+                animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
+                label = "skipButtonBottomPadding"
+            ).value
+        } else {
+            skipButtonTargetBottomPadding
+        }
 
         // Skip Intro button (bottom-left, lifted when controls are visible)
         val skipIntroCanFocus = isSkipIntroCanFocus(
@@ -2813,8 +2827,23 @@ private fun PlayerControlsOverlay(
     val customAspectPainter = rememberRawSvgPainter(R.raw.ic_player_aspect_ratio)
     val customEpisodesPainter = rememberRawSvgPainter(R.raw.ic_player_episodes)
     var showEngineSwitchConfirm by remember { mutableStateOf(false) }
-    val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-    val isLivePlayback = playbackTimeline.isLive
+    val isLivePlayback = uiState.isLive
+    val topControlsGradient = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.Black.copy(alpha = 0.7f),
+                Color.Transparent
+            )
+        )
+    }
+    val bottomControlsGradient = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.Transparent,
+                Color.Black.copy(alpha = 0.8f)
+            )
+        )
+    }
     val progressUpTarget = if (isLivePlayback) {
         progressBarUpFocusRequester ?: playPauseFocusRequester
     } else {
@@ -2828,14 +2857,7 @@ private fun PlayerControlsOverlay(
                 .fillMaxWidth()
                 .height(150.dp)
                 .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.7f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .background(topControlsGradient)
         )
 
         // Bottom gradient
@@ -2844,14 +2866,7 @@ private fun PlayerControlsOverlay(
                 .fillMaxWidth()
                 .height(200.dp)
                 .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.8f)
-                        )
-                    )
-                )
+                .background(bottomControlsGradient)
         )
 
         Column(
@@ -2862,7 +2877,10 @@ private fun PlayerControlsOverlay(
                     val rootHeight = coordinates.findRootCoordinates().size.height
                     val top = coordinates.boundsInRoot().top
                     if (rootHeight > 0) {
-                        controlsClearancePx = (rootHeight - top - clearanceOffsetPx).coerceAtLeast(0f)
+                        val nextClearance = (rootHeight - top - clearanceOffsetPx).coerceAtLeast(0f)
+                        if (kotlin.math.abs(controlsClearancePx - nextClearance) > 1f) {
+                            controlsClearancePx = nextClearance
+                        }
                     }
                 }
                 .padding(horizontal = NuvioTheme.spacing.xxl, vertical = NuvioTheme.spacing.xl)
@@ -2950,8 +2968,11 @@ private fun PlayerControlsOverlay(
                             .onGloballyPositioned { coordinates ->
                                 val rootHeight = coordinates.findRootCoordinates().size.height
                                 if (rootHeight > 0) {
-                                    progressBarClearancePx =
+                                    val nextClearance =
                                         (rootHeight - coordinates.boundsInRoot().top + subtitleGapPx).coerceAtLeast(0f)
+                                    if (kotlin.math.abs(progressBarClearancePx - nextClearance) > 1f) {
+                                        progressBarClearancePx = nextClearance
+                                    }
                                 }
                             }
                     ) {
@@ -3625,31 +3646,32 @@ private fun SeekOverlayHost(viewModel: PlayerViewModel, chapters: List<PlayerCha
 
 @Composable
 private fun PlayerClockOverlay(
-    currentPosition: Long,
-    duration: Long,
-    playbackSpeed: Float,
+    remainingMinutes: Long,
+    hasDuration: Boolean,
     isLive: Boolean = false
 ) {
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    var nowMinute by remember { mutableStateOf(System.currentTimeMillis() / 60_000L) }
     val context = LocalContext.current
     val timeFormatter = remember(context) { DateFormat.getTimeFormat(context) }
 
     LaunchedEffect(Unit) {
         while (true) {
             val current = System.currentTimeMillis()
-            nowMs = current
-            val delayMs = (1_000L - (current % 1_000L)).coerceAtLeast(250L)
+            nowMinute = current / 60_000L
+            val delayMs = (60_000L - (current % 60_000L)).coerceAtLeast(1_000L)
             delay(delayMs)
         }
     }
 
-    val effectiveSpeed = playbackSpeed.takeIf { it > 0f } ?: 1f
-    val remainingMediaMs = (duration - currentPosition).coerceAtLeast(0L)
-    val remainingMs = kotlin.math.ceil(remainingMediaMs.toDouble() / effectiveSpeed.toDouble()).toLong()
-    val endTimeText = if (duration > 0L) {
-        timeFormatter.format(Date(nowMs + remainingMs))
-    } else {
-        "--:--"
+    val nowTimeText = remember(timeFormatter, nowMinute) {
+        timeFormatter.format(Date(nowMinute * 60_000L))
+    }
+    val endTimeText = remember(timeFormatter, nowMinute, remainingMinutes, hasDuration) {
+        if (hasDuration) {
+            timeFormatter.format(Date((nowMinute + remainingMinutes) * 60_000L))
+        } else {
+            "--:--"
+        }
     }
 
     Column(
@@ -3658,7 +3680,7 @@ private fun PlayerClockOverlay(
         horizontalAlignment = Alignment.End
     ) {
         Text(
-            text = timeFormatter.format(Date(nowMs)),
+            text = nowTimeText,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
@@ -3677,13 +3699,22 @@ private fun PlayerClockOverlay(
 
 @Composable
 private fun PlayerClockOverlayHost(viewModel: PlayerViewModel, playbackSpeed: Float) {
-    val playbackTimeline by viewModel.playbackTimeline.collectAsState()
+    val effectiveSpeed = playbackSpeed.takeIf { it > 0f } ?: 1f
+    val clockBucket by remember(viewModel, effectiveSpeed) {
+        viewModel.playbackTimeline
+            .map { timeline ->
+                val hasDuration = timeline.duration > 0L
+                val remainingMediaMs = (timeline.duration - timeline.currentPosition).coerceAtLeast(0L)
+                val remainingMs = kotlin.math.ceil(remainingMediaMs.toDouble() / effectiveSpeed.toDouble()).toLong()
+                Triple(remainingMs / 60_000L, hasDuration, timeline.isLive)
+            }
+            .distinctUntilChanged()
+    }.collectAsState(initial = Triple(0L, false, false))
 
     PlayerClockOverlay(
-        currentPosition = playbackTimeline.currentPosition,
-        duration = playbackTimeline.duration,
-        playbackSpeed = playbackSpeed,
-        isLive = playbackTimeline.isLive
+        remainingMinutes = clockBucket.first,
+        hasDuration = clockBucket.second,
+        isLive = clockBucket.third
     )
 }
 

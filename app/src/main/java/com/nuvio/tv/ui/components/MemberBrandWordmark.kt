@@ -85,18 +85,12 @@ fun MemberBrandWordmark(
         modifier = modifier.height(height),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Crossfade(
-            targetState = drawableOverride,
-            animationSpec = tween(durationMillis = 180),
-            label = "brandWordmarkCrossfade"
-        ) { currentDrawable ->
-            BrandWordmark(
-                modifier = Modifier.height(height),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Fit,
-                drawableOverride = currentDrawable
-            )
-        }
+        BrandWordmark(
+            modifier = Modifier.height(height),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            drawableOverride = drawableOverride
+        )
 
         access.tier?.let { tier ->
             LocalMemberSuffix(
@@ -147,24 +141,11 @@ internal fun rememberMemberBadgeGradientBrush(
     style: MemberBadgeStyle,
     size: IntSize
 ): Brush {
-    val gradientTransition = rememberInfiniteTransition(label = "memberBadgeGradient")
-    val gradientProgress by gradientTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = MemberBadgeSweepHalfDurationMs,
-                easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
-            ),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "memberBadgeGradientProgress"
-    )
-    return remember(style, size, gradientProgress) {
+    return remember(style, size) {
         memberBadgeGradientBrush(
             style = style,
             size = size,
-            progress = gradientProgress
+            progress = 0.5f
         )
     }
 }
@@ -205,12 +186,7 @@ private fun MemberSuffixVisibility(
     spacing: Dp,
     content: @Composable () -> Unit
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(360)) +
-            expandHorizontally(tween(420), expandFrom = Alignment.Start) +
-            scaleIn(tween(420), initialScale = 0.94f)
-    ) {
+    if (visible) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(modifier = Modifier.width(spacing))
             content()

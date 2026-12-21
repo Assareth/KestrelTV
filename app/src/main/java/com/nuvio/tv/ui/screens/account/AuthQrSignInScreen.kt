@@ -96,9 +96,12 @@ fun AuthQrSignInScreen(
     val fullAccount = uiState.authState as? AuthState.FullAccount
     val isSignedIn = fullAccount != null
     val isOnboardingMode = onContinue != null
-    val useEmailLogin = viewModel.usesEmailPasswordLogin
-    val useQrLogin = !useEmailLogin
+    val emailLoginAvailable = viewModel.usesEmailPasswordLogin
     val qrLoginConfigured = viewModel.isQrLoginConfigured
+    val canToggleAuthMethod = emailLoginAvailable && qrLoginConfigured
+    var preferQrLogin by rememberSaveable(emailLoginAvailable) { mutableStateOf(!emailLoginAvailable) }
+    val useEmailLogin = emailLoginAvailable && !preferQrLogin
+    val useQrLogin = !useEmailLogin
     val isApproved = remember(uiState.qrLoginStatus) {
         uiState.qrLoginStatus?.contains("approved", ignoreCase = true) == true
     }
@@ -136,7 +139,7 @@ fun AuthQrSignInScreen(
         }
     }
 
-    LaunchedEffect(uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested, qrLoginConfigured) {
+    LaunchedEffect(uiState.authState, isSignedIn, uiState.qrLoginCode, uiState.isLoading, uiState.error, exitRequested, qrLoginConfigured, useQrLogin) {
         if (
             useQrLogin &&
             qrLoginConfigured &&
@@ -211,6 +214,15 @@ fun AuthQrSignInScreen(
                 isOnboardingMode = isOnboardingMode,
                 useEmailLogin = useEmailLogin,
                 qrLoginConfigured = qrLoginConfigured,
+                canToggleAuthMethod = canToggleAuthMethod,
+                onToggleAuthMethod = {
+                    if (useQrLogin) {
+                        viewModel.clearQrLoginSession()
+                        preferQrLogin = false
+                    } else {
+                        preferQrLogin = true
+                    }
+                },
                 onSignIn = viewModel::signIn,
                 onRefreshOrSignOut = {
                     if (isSignedIn) {
@@ -325,6 +337,8 @@ private fun AuthQrLoginPane(
     isOnboardingMode: Boolean,
     useEmailLogin: Boolean,
     qrLoginConfigured: Boolean,
+    canToggleAuthMethod: Boolean,
+    onToggleAuthMethod: () -> Unit,
     onSignIn: (String, String) -> Unit,
     onRefreshOrSignOut: () -> Unit,
     onBackOrContinue: () -> Unit,
@@ -383,6 +397,31 @@ private fun AuthQrLoginPane(
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (!isSignedIn && canToggleAuthMethod) {
+                Button(
+                    onClick = onToggleAuthMethod,
+                    enabled = !uiState.isLoading,
+                    colors = ButtonDefaults.colors(
+                        containerColor = AuthSecondaryButtonBackground,
+                        focusedContainerColor = Color.White,
+                        contentColor = AuthTextPrimary,
+                        focusedContentColor = Color.Black,
+                        disabledContainerColor = AuthSecondaryButtonBackground.copy(alpha = 0.45f)
+                    ),
+                    border = ButtonDefaults.border(
+                        border = androidx.tv.material3.Border(
+                            border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                    )
+                ) {
+                    Text(
+                        stringResource(
+                            if (useEmailLogin) R.string.auth_switch_to_qr else R.string.auth_switch_to_email
+                        )
+                    )
+                }
+            }
             if (showRefreshAction) {
                 Button(
                     onClick = onRefreshOrSignOut,

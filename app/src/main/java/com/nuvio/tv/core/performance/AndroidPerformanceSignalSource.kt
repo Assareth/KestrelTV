@@ -13,6 +13,12 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+// Only a successful ActivityManager read can skip the facts probe, never a /proc fallback.
+internal object PhysicalRam {
+    @Volatile
+    var activityManagerTotalBytes = 0L
+}
+
 @Singleton
 class AndroidPerformanceSignalSource
     @Inject
@@ -28,14 +34,16 @@ class AndroidPerformanceSignalSource
 
         override fun readDeviceFacts(): DeviceFacts {
             val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            var totalRamBytes = 0L
+            var totalRamBytes = PhysicalRam.activityManagerTotalBytes
             var isLowRamDevice: Boolean? = null
             var memoryClassBytes = 0L
             if (activityManager != null) {
-                val memoryInfo = ActivityManager.MemoryInfo()
-                runCatching {
-                    activityManager.getMemoryInfo(memoryInfo)
-                    totalRamBytes = memoryInfo.totalMem
+                if (totalRamBytes <= 0L) {
+                    val memoryInfo = ActivityManager.MemoryInfo()
+                    runCatching {
+                        activityManager.getMemoryInfo(memoryInfo)
+                        totalRamBytes = memoryInfo.totalMem
+                    }
                 }
                 isLowRamDevice = runCatching { activityManager.isLowRamDevice }.getOrNull()
                 val usesLargeHeap =

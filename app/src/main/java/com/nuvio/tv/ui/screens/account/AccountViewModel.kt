@@ -10,6 +10,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.auth.QrLoginConfigurationPolicy
 import com.nuvio.tv.core.auth.QrLoginNotConfiguredException
+import com.nuvio.tv.core.auth.hasConfiguredBackend
 import com.nuvio.tv.core.auth.diagnostics.AuthDiagnosticsSession
 import com.nuvio.tv.core.logging.bodySnippetForLog
 import com.nuvio.tv.core.logging.diagnosticSummary
@@ -100,7 +101,7 @@ class AccountViewModel @Inject constructor(
     private var qrLoginExchangeInFlight: Boolean = false
 
     val usesEmailPasswordLogin: Boolean
-        get() = serverConfiguration.isCustom && serverConfiguration.capabilities.emailPasswordAuth
+        get() = serverConfiguration.capabilities.emailPasswordAuth && serverConfiguration.hasConfiguredBackend()
 
     val isQrLoginConfigured: Boolean
         get() = QrLoginConfigurationPolicy.isConfigured(serverConfiguration)
@@ -163,6 +164,15 @@ class AccountViewModel @Inject constructor(
     }
 
     fun signIn(email: String, password: String) {
+        if (!serverConfiguration.hasConfiguredBackend()) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    error = context.getString(R.string.auth_qr_service_not_configured)
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             authManager.signInWithEmail(email, password).fold(

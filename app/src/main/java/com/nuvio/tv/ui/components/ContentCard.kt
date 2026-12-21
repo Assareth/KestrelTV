@@ -182,16 +182,10 @@ fun ContentCard(
         // ContentCard only observes trailerPreviewUrl to start playback.
     }
 
-    // Only pay the animation cost on the card that is actually focused/expanding.
-    // Unfocused cards snap directly to baseCardWidth — no animation state overhead.
-    val animatedCardWidth = when {
-        !effectiveExpandEnabled -> baseCardWidth
-        !isFocused && !isBackdropExpanded -> baseCardWidth
-        else -> {
-            val targetCardWidth = if (isBackdropExpanded) expandedCardWidth else baseCardWidth
-            val width by animateDpAsState(targetValue = targetCardWidth, label = "contentCardWidth")
-            width
-        }
+    val animatedCardWidth = if (effectiveExpandEnabled && isBackdropExpanded) {
+        expandedCardWidth
+    } else {
+        baseCardWidth
     }
     val metaTokensContext = LocalContext.current
     val metaTokens = if (isBackdropExpanded) {
@@ -447,17 +441,7 @@ fun ContentCard(
                     }
                 }
 
-                // Only allocate animation state when trailer is actually playing.
-                val trailerCoverAlpha = if (shouldPlayTrailerPreview) {
-                    val alpha by animateFloatAsState(
-                        targetValue = if (!trailerFirstFrameRendered) 1f else 0f,
-                        animationSpec = tween(durationMillis = 250),
-                        label = "trailerCoverAlpha"
-                    )
-                    alpha
-                } else {
-                    0f
-                }
+                val trailerCoverAlpha = if (shouldPlayTrailerPreview && !trailerFirstFrameRendered) 1f else 0f
 
                 if (shouldPlayTrailerPreview) {
                     // Black plate under FIT-mode video so non-16:9 trailers letterbox
@@ -640,15 +624,7 @@ fun ContentCard(
                         } else Modifier
                     )
             ) {
-                // Landscape cards don't change width on expand, so crossfade between
-                // the normal label and the expanded description instead of relying on
-                // the width animation to reveal content.
-                androidx.compose.animation.Crossfade(
-                    targetState = isBackdropExpanded,
-                    animationSpec = tween(durationMillis = if (globalLandscape) 250 else 0),
-                    label = "expandedLabelCrossfade"
-                ) { expanded ->
-                if (expanded) {
+                if (isBackdropExpanded) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                     val ageRating = item.ageRating?.trim()?.takeIf { it.isNotBlank() }
                     Row(
@@ -731,7 +707,6 @@ fun ContentCard(
                     }
                     } // Column (collapsed)
                 }
-                } // Crossfade
             }
             } // Box clipToBounds
         }

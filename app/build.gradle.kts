@@ -273,7 +273,7 @@ android {
             buildConfigField("boolean", "IS_DEBUG_BUILD", "true")
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("debug"))
 
-            // Dev environment (from local.dev.properties)
+            // Dev environment (from local.dev.properties, defaulting to public Nuvio backend)
             buildConfigField("String", "SUPABASE_URL", buildConfigString(resolvePropertyAllowBlank(devProperties, localProperties, "NUVIO_SUPABASE_URL", defaultNuvioSupabaseUrl)))
             buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(resolvePropertyAllowBlank(devProperties, localProperties, "NUVIO_SUPABASE_ANON_KEY", defaultNuvioSupabaseAnonKey)))
             buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_FALLBACK_URL")))
@@ -308,7 +308,7 @@ android {
             buildConfigField("boolean", "IS_DEBUG_BUILD", "false")
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("production"))
 
-            // Production environment (from local.properties)
+            // Production environment (from local.properties, defaulting to public Nuvio backend)
             buildConfigField("String", "SUPABASE_URL", buildConfigString(if (localProperties.containsKey("NUVIO_SUPABASE_URL")) localProperties.getProperty("NUVIO_SUPABASE_URL").trim() else defaultNuvioSupabaseUrl))
             buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(if (localProperties.containsKey("NUVIO_SUPABASE_ANON_KEY")) localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY").trim() else defaultNuvioSupabaseAnonKey))
             buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL", "")))

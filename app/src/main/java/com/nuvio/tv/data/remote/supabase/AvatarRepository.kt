@@ -3,6 +3,7 @@ package com.nuvio.tv.data.remote.supabase
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.nuvio.tv.core.auth.hasConfiguredBackend
 import com.nuvio.tv.data.local.MemberCatalogStorage
 import com.nuvio.tv.domain.model.ServerConfiguration
 import com.nuvio.tv.domain.model.UserProfile
@@ -105,6 +106,7 @@ class AvatarRepository @Inject constructor(
     }
 
     private suspend fun fetchStandardAvatarCatalog(): List<AvatarCatalogItem> {
+        if (!serverConfiguration.hasConfiguredBackend()) return emptyList()
         val response = postgrest.rpc("get_avatar_catalog")
         val remote = response.decodeList<SupabaseAvatarCatalogItem>()
         standardMetadata = remote
@@ -122,6 +124,7 @@ class AvatarRepository @Inject constructor(
     }
 
     private suspend fun fetchMemberAvatarCatalog(): List<AvatarCatalogItem> {
+        if (!serverConfiguration.hasConfiguredBackend()) return emptyList()
         val remote = try {
             postgrest.rpc("get_member_profile_avatar_catalog")
                 .decodeList<SupabaseMemberAvatarCatalogItem>()
@@ -200,6 +203,7 @@ class AvatarRepository @Inject constructor(
     }
 
     private fun refreshStandardCatalogInBackground() {
+        if (!serverConfiguration.hasConfiguredBackend()) return
         if (standardRefreshJob?.isActive == true) return
         if (!isAvatarCatalogRefreshDue(lastStandardRefreshAtMs, SystemClock.elapsedRealtime())) return
         standardRefreshJob = scope.launch {
@@ -214,6 +218,7 @@ class AvatarRepository @Inject constructor(
     }
 
     private fun refreshMemberCatalogInBackground() {
+        if (!serverConfiguration.hasConfiguredBackend()) return
         if (memberRefreshJob?.isActive == true) return
         if (!isAvatarCatalogRefreshDue(lastMemberRefreshAtMs, SystemClock.elapsedRealtime())) return
         memberRefreshJob = scope.launch {

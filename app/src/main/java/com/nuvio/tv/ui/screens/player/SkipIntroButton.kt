@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -222,20 +223,26 @@ fun SkipIntroButton(
                         modifier = Modifier.padding(start = NuvioTheme.spacing.sm)
                     )
                 }
+                val trackColor = NuvioPrimitives.neutral875.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.85f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(NuvioTheme.spacing.xs)
                         .clip(RoundedCornerShape(bottomStart = NuvioTheme.spacing.md, bottomEnd = NuvioTheme.spacing.md))
                         .background(Color.White.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.15f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.value)
-                            .height(NuvioTheme.spacing.xs)
-                            .background(NuvioPrimitives.neutral875.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.85f))
-                    )
-                }
+                        .drawBehind {
+                            val fraction = progress.value.coerceIn(0f, 1f)
+                            if (fraction > 0f && trackColor.alpha > 0f) {
+                                drawRect(
+                                    color = trackColor,
+                                    size = androidx.compose.ui.geometry.Size(
+                                        width = size.width * fraction,
+                                        height = size.height
+                                    )
+                                )
+                            }
+                        }
+                )
             }
         }
     }

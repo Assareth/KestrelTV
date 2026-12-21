@@ -177,8 +177,8 @@ internal fun PlayerRuntimeController.startSidecarAddonSubtitle(
             )
 
             while (isActive && isCurrent()) {
-                renderSidecarCuesAtCurrentPosition()
-                delay(SIDECAR_RENDER_INTERVAL_MS)
+                val nextDelayMs = renderSidecarCuesAtCurrentPosition()
+                delay(nextDelayMs)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -242,35 +242,36 @@ internal fun PlayerRuntimeController.commitPreparedSidecarSubtitle(
                 activeSidecarSubtitleKey == newUrl &&
                 activeSidecarGeneration == committedGeneration
             ) {
-                renderSidecarCuesAtCurrentPosition()
-                delay(SIDECAR_RENDER_INTERVAL_MS)
+                val nextDelayMs = renderSidecarCuesAtCurrentPosition()
+                delay(nextDelayMs)
             }
         }
     }
     return true
 }
 
-internal fun PlayerRuntimeController.renderSidecarCuesAtCurrentPosition() {
+internal fun PlayerRuntimeController.renderSidecarCuesAtCurrentPosition(): Long {
     val cues = sidecarTimedCues
-    if (cues.isEmpty() || activeSidecarSubtitleKey == null) return
-    val player = _exoPlayer ?: return
+    if (cues.isEmpty() || activeSidecarSubtitleKey == null) return SIDECAR_IDLE_INTERVAL_MS
+    val player = _exoPlayer ?: return SIDECAR_IDLE_INTERVAL_MS
     val positionUs = (
         player.currentPosition.coerceAtLeast(0L) * 1_000L +
             audioDelayUs.get() -
             subtitleDelayUs.get()
         ).coerceAtLeast(0L)
     val active = collectActiveSidecarCues(cues, positionUs)
+    val nextDelayMs = nextSidecarRenderDelayMs(cues, positionUs, player.isPlaying)
     val stripSdh = currentPlayerSettingsForReport.subtitleStyle.stripSdh
     // Sign before sanitising, filtering and merging to skip that work while cues are
     // unchanged. stripSdh is included because it changes what filtering removes.
     val signature = activeCueSignature(active, stripSdh)
-    if (signature == lastSidecarCueSignature) return
+    if (signature == lastSidecarCueSignature) return nextDelayMs
     lastSidecarCueSignature = signature
     val sanitized = active.map { SubtitleMojibakeSanitizer.sanitizeCue(it) }
     val filtered = if (stripSdh) SubtitleSdhFilter.filterCues(sanitized) else sanitized
     val merged = PlayerSubtitleUtils.mergeOverlappingCues(filtered)
-    val currentKey = activeSidecarSubtitleKey ?: return
-    val currentGeneration = activeSidecarGeneration.takeIf { it != 0L } ?: return
+    val currentKey = activeSidecarSubtitleKey ?: return nextDelayMs
+    val currentGeneration = activeSidecarGeneration.takeIf { it != 0L } ?: return nextDelayMs
     postToSubtitleView { view ->
         if (
             activeSidecarSubtitleKey == currentKey &&
@@ -280,6 +281,7 @@ internal fun PlayerRuntimeController.renderSidecarCuesAtCurrentPosition() {
             showSidecarCues(view, merged)
         }
     }
+    return nextDelayMs
 }
 
 private fun PlayerRuntimeController.showSidecarCues(view: SubtitleView, cues: List<Cue>) {
@@ -405,25 +407,76 @@ internal fun parseSidecarTimedCuesLenient(rawText: String, sourceUrl: String): L
     return out
 }
 
-/** [cues] must be ordered by [CuesWithTiming.startTimeUs]; the scan stops at the first later cue. */
+/** [cues] must be ordered by [CuesWithTiming.startTimeUs]; uses binary search to locate the window. */
 internal fun collectActiveSidecarCues(
     cues: List<CuesWithTiming>,
     positionUs: Long
 ): List<Cue> {
-    if (cues.isEmpty()) return emptyList()
-    val active = ArrayList<Cue>(4)
-    for (entry in cues) {
-        if (entry.startTimeUs > positionUs) break
-        val end = when {
-            entry.endTimeUs != C.TIME_UNSET -> entry.endTimeUs
-            entry.durationUs != C.TIME_UNSET -> entry.startTimeUs + entry.durationUs
-            else -> Long.MAX_VALUE
+    if (cues.isEmpty() || cues[0].startTimeUs > positionUs) return emptyList()
+    // Upper bound: first index whose startTimeUs > positionUs.
+    var lo = 0
+    var hi = cues.size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (cues[mid].startTimeUs <= positionUs) {
+            lo = mid + 1
+        } else {
+            hi = mid
         }
+    }
+    if (lo == 0) return emptyList()
+    // Scan backward over recent candidates (subtitles rarely overlap more than ~30s / 32 entries).
+    val active = ArrayList<Cue>(4)
+    val minStartWindowUs = (positionUs - SIDECAR_BACKSCAN_WINDOW_US).coerceAtLeast(0L)
+    var startIdx = lo - 1
+    while (startIdx > 0 && cues[startIdx - 1].startTimeUs >= minStartWindowUs) {
+        startIdx--
+    }
+    for (i in startIdx until lo) {
+        val entry = cues[i]
+        val end = sidecarEntryEndUs(entry)
         if (positionUs < end) {
             active.addAll(entry.cues)
         }
     }
     return active
+}
+
+private fun sidecarEntryEndUs(entry: CuesWithTiming): Long = when {
+    entry.endTimeUs != C.TIME_UNSET -> entry.endTimeUs
+    entry.durationUs != C.TIME_UNSET -> entry.startTimeUs + entry.durationUs
+    else -> Long.MAX_VALUE
+}
+
+private fun nextSidecarRenderDelayMs(
+    cues: List<CuesWithTiming>,
+    positionUs: Long,
+    isPlaying: Boolean
+): Long {
+    if (!isPlaying) return SIDECAR_IDLE_INTERVAL_MS
+    var lo = 0
+    var hi = cues.size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (cues[mid].startTimeUs <= positionUs) {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    var nextTransitionUs = if (lo < cues.size) cues[lo].startTimeUs else Long.MAX_VALUE
+    val minStartWindowUs = (positionUs - SIDECAR_BACKSCAN_WINDOW_US).coerceAtLeast(0L)
+    var i = lo - 1
+    while (i >= 0 && cues[i].startTimeUs >= minStartWindowUs) {
+        val end = sidecarEntryEndUs(cues[i])
+        if (end in (positionUs + 1L) until nextTransitionUs) {
+            nextTransitionUs = end
+        }
+        i--
+    }
+    if (nextTransitionUs == Long.MAX_VALUE) return SIDECAR_IDLE_INTERVAL_MS
+    val deltaMs = (nextTransitionUs - positionUs) / 1_000L
+    return deltaMs.coerceIn(SIDECAR_RENDER_INTERVAL_MS, SIDECAR_IDLE_INTERVAL_MS)
 }
 
 internal fun activeCueSignature(cues: List<Cue>, stripSdh: Boolean): Long {
@@ -442,5 +495,7 @@ internal fun activeCueSignature(cues: List<Cue>, stripSdh: Boolean): Long {
 }
 
 private const val SIDECAR_RENDER_INTERVAL_MS = 100L
+private const val SIDECAR_IDLE_INTERVAL_MS = 350L
+private const val SIDECAR_BACKSCAN_WINDOW_US = 60_000_000L
 private const val EMPTY_CUE_SIGNATURE = 0x4E5556494FL // "NUVIO"
 private const val EMPTY_CUE_SIGNATURE_SDH = 0x4E5556494F01L

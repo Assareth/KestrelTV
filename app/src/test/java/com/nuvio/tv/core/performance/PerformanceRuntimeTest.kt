@@ -5,6 +5,8 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import com.nuvio.tv.data.local.PerformanceProfilePreferences
+import com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelper
+import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -64,6 +66,40 @@ class PerformanceRuntimeTest {
                 clock = clock,
                 scheduler = scheduler,
             )
+    }
+
+    @Test
+    fun `budget and runtime share one physical read then sample pressure after registration`() {
+        val context = mockk<Context>(relaxed = true)
+        val manager = mockk<ActivityManager>(relaxed = true)
+        every { context.applicationContext } returns context
+        every { context.getSystemService(Context.ACTIVITY_SERVICE) } returns manager
+        val events = mutableListOf<String>()
+        every { context.registerComponentCallbacks(any()) } answers { events += "register" }
+        every { manager.getMemoryInfo(any()) } answers {
+            events += "read"
+            val info = firstArg<ActivityManager.MemoryInfo>()
+            info.totalMem = 3L * gib + 123L
+            info.lowMemory = "register" in events
+        }
+        persistedProfile = PerformanceProfile.LITE
+        val snapshot = MemoryBudget::class.java.getDeclaredField("snapshot").apply { isAccessible = true }
+        val previous = snapshot.get(MemoryBudget)
+        NuvioExoPlayerPerformanceHelper.clearCache()
+        try {
+            MemoryBudget.init(context)
+            val source = AndroidPerformanceSignalSource(context)
+            val startup = PerformanceRuntime(preferences, source, applier, clock, scheduler)
+            assertEquals(PerformanceProfile.LITE, startup.selectedProfile.value)
+            startup.start()
+            assertEquals(MemoryPressure.CRITICAL, startup.effectivePolicy.value.memoryPressure)
+            assertEquals(listOf("read", "register", "read"), events)
+            assertEquals(3L * gib + 123L, source.readDeviceFacts().totalRamBytes)
+            assertEquals(3, events.size)
+        } finally {
+            snapshot.set(MemoryBudget, previous)
+            NuvioExoPlayerPerformanceHelper.clearCache()
+        }
     }
 
     @Test

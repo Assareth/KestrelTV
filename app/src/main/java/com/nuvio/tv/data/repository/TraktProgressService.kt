@@ -1046,6 +1046,13 @@ class TraktProgressService @Inject constructor(
 
     @VisibleForTesting
     internal suspend fun refreshRemoteSnapshot() {
+        val isAuthenticated = runCatching {
+            traktAuthService.getCurrentAuthState().isAuthenticated
+        }.getOrDefault(true)
+        if (!isAuthenticated) {
+            trace("refreshRemoteSnapshot: Trakt not authenticated, skipping")
+            return
+        }
         if (!traktAuthService.isCircuitClosed()) {
             trace("refreshRemoteSnapshot: circuit breaker open, skipping")
             throw IOException("Trakt circuit breaker is open")

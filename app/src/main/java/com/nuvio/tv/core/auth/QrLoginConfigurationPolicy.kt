@@ -21,6 +21,9 @@ object QrLoginConfigurationPolicy {
     }
 }
 
+internal fun ServerConfiguration.hasConfiguredBackend(): Boolean =
+    publishableKey.isNotBlank() && isValidServerBackendUrl(backendUrl)
+
 internal fun isValidServerBackendUrl(value: String): Boolean {
     val trimmed = value.trim()
     if (trimmed.isEmpty()) return false
