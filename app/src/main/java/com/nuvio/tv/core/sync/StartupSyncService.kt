@@ -197,6 +197,7 @@ class StartupSyncService @Inject constructor(
                     remoteUrls = remoteAddonUrls,
                     removeMissingLocal = true
                 )
+                addonRepository.refreshEnabledAddonManifests()
 
                 Log.d(TAG, "Manual addon sync pulled ${remoteAddonUrls.size} addons for profile $profileId")
             } catch (e: Exception) {
@@ -307,7 +308,8 @@ class StartupSyncService @Inject constructor(
             val succeeded = coroutineScope {
                 val watchState = async { pullPeriodicWatchState() }
                 val library = async { pullPeriodicLibrary() }
-                watchState.await() && library.await()
+                val addons = async { pullPeriodicAddons() }
+                watchState.await() && library.await() && addons.await()
             }
             if (succeeded) {
                 activityPullFreshness = SurfacePullFreshness(
@@ -352,6 +354,28 @@ class StartupSyncService @Inject constructor(
         val profileId = profileManager.activeProfileId.value
         Log.d(TAG, "Periodic library pull requested profile=$profileId")
         return pullNuvioLibrary(profileId)
+    }
+
+    private suspend fun pullPeriodicAddons(): Boolean {
+        if (authManager.authState.value !is AuthState.FullAccount) return false
+
+        val profileId = profileManager.activeProfileId.value
+        Log.d(TAG, "Periodic addon pull requested profile=$profileId")
+        addonRepository.isSyncingFromRemote = true
+        return try {
+            val remoteAddonUrls = addonSyncService.getRemoteAddonUrls().getOrElse { throw it }
+            addonRepository.reconcileWithRemoteAddonUrls(
+                remoteUrls = remoteAddonUrls,
+                removeMissingLocal = true
+            )
+            Log.d(TAG, "Periodic addon pull reconciled ${remoteAddonUrls.size} addons for profile $profileId")
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Periodic addon pull failed profile=$profileId", e)
+            false
+        } finally {
+            addonRepository.isSyncingFromRemote = false
+        }
     }
 
     private fun pullKey(userId: String): String {

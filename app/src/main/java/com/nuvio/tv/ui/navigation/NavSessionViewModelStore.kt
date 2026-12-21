@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.navigation
 
+import android.util.Log
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,11 +62,16 @@ fun rememberNavSessionViewModelStoreOwner(navController: NavHostController): Vie
     DisposableEffect(holder, navController) {
         onDispose {
             if (activity?.isChangingConfigurations != true) {
-                // When the activity itself is being destroyed, the controller has already been told.
-                if (hostLifecycle.currentState != Lifecycle.State.DESTROYED) {
-                    navController.detachFromHostLifecycle()
+                try {
+                    // When the activity itself is being destroyed, the controller has already been told.
+                    if (hostLifecycle.currentState != Lifecycle.State.DESTROYED) {
+                        navController.detachFromHostLifecycle()
+                    }
+                } catch (e: Exception) {
+                    Log.w("NavSessionVMStore", "Failed to detach NavController lifecycle on session end", e)
+                } finally {
+                    holder.endSession()
                 }
-                holder.endSession()
             }
         }
     }

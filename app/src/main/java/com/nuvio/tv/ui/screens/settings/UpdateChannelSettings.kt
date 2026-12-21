@@ -1,26 +1,34 @@
 package com.nuvio.tv.ui.screens.settings
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
-import com.nuvio.tv.updater.UpdateChannel
+import com.nuvio.tv.domain.model.SettingsUiStyle
+import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.updater.UpdateViewModel
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun UpdateChannelSettings(
     initialFocusRequester: FocusRequester?,
@@ -30,86 +38,92 @@ internal fun UpdateChannelSettings(
     val context = LocalContext.current
     val viewModel: UpdateViewModel = hiltViewModel(context as ComponentActivity)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var showChannelDialog by rememberSaveable { mutableStateOf(false) }
-    val channelName = when (state.updateChannel) {
-        UpdateChannel.STABLE -> stringResource(R.string.update_channel_stable)
-        UpdateChannel.BETA -> stringResource(R.string.update_channel_beta)
+
+    val currentVersionValue = stringResource(
+        R.string.about_current_version_value,
+        BuildConfig.VERSION_NAME,
+        BuildConfig.VERSION_CODE
+    )
+    val availableUpdateTag = extractUpdateTag(state.update)
+    val checkSubtitle = when {
+        state.isChecking -> stringResource(R.string.update_checking)
+        state.isUpdateAvailable && !availableUpdateTag.isNullOrBlank() -> stringResource(
+            R.string.about_check_updates_available,
+            availableUpdateTag
+        )
+        state.isUpdateAvailable -> stringResource(R.string.update_available)
+        else -> stringResource(R.string.about_check_updates_subtitle)
     }
 
-    SettingsActionRow(
-        title = stringResource(R.string.about_update_channel_title),
-        subtitle = stringResource(R.string.about_update_channel_subtitle),
-        value = channelName,
-        onClick = { showChannelDialog = true },
-        modifier = modifier.then(
-            if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
-            else Modifier
+    val firstFocusableModifier = modifier.then(
+        if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
+        else Modifier
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
+    ) {
+        Text(
+            text = if (NuvioTheme.settingsUiStyle == SettingsUiStyle.CLASSIC) {
+                stringResource(R.string.about_updates_section)
+            } else {
+                stringResource(R.string.about_updates_section).uppercase()
+            },
+            style = if (NuvioTheme.settingsUiStyle == SettingsUiStyle.CLASSIC) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.labelMedium
+            },
+            letterSpacing = if (NuvioTheme.settingsUiStyle == SettingsUiStyle.CLASSIC) 0.sp else 1.2.sp,
+            color = if (NuvioTheme.settingsUiStyle == SettingsUiStyle.CLASSIC) {
+                NuvioTheme.colors.TextPrimary
+            } else {
+                NuvioTheme.colors.TextTertiary
+            },
+            modifier = Modifier.padding(
+                start = NuvioTheme.spacing.sm,
+                top = NuvioTheme.spacing.xs,
+                bottom = NuvioTheme.spacing.xxs
+            )
         )
-    )
 
-    SettingsToggleRow(
-        title = stringResource(R.string.about_update_banner_title),
-        subtitle = stringResource(R.string.about_update_banner_subtitle),
-        checked = state.updateBannerEnabled,
-        onToggle = {
-            viewModel.setUpdateBannerEnabled(!state.updateBannerEnabled)
-        }
-    )
+        SettingsActionRow(
+            title = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+            subtitle = null,
+            value = currentVersionValue,
+            trailingIcon = Icons.Default.Info,
+            enabled = false,
+            onClick = {}
+        )
 
-    if (state.autoInstallSupported) {
         SettingsToggleRow(
-            title = stringResource(R.string.about_update_auto_install_title),
-            subtitle = stringResource(R.string.about_update_auto_install_subtitle),
-            checked = state.autoInstallEnabled,
+            title = stringResource(R.string.about_update_startup_check_title),
+            subtitle = stringResource(R.string.about_update_startup_check_subtitle),
+            checked = state.updateBannerEnabled,
             onToggle = {
-                viewModel.setAutoInstallEnabled(!state.autoInstallEnabled)
+                viewModel.setUpdateBannerEnabled(!state.updateBannerEnabled)
+            },
+            modifier = firstFocusableModifier
+        )
+
+        SettingsActionRow(
+            title = stringResource(R.string.about_check_updates),
+            subtitle = checkSubtitle,
+            value = availableUpdateTag?.takeIf { state.isUpdateAvailable && !state.isChecking },
+            valueColor = NuvioTheme.colors.Secondary,
+            trailingIcon = Icons.Default.Refresh,
+            enabled = !state.isChecking,
+            onClick = {
+                viewModel.checkForUpdates(force = true, showNoUpdateFeedback = true)
             }
         )
-        if (state.autoInstallEnabled) {
-            SettingsToggleRow(
-                title = stringResource(R.string.about_update_auto_install_notice_title),
-                subtitle = stringResource(R.string.about_update_auto_install_notice_subtitle),
-                checked = state.autoInstallNoticeEnabled,
-                onToggle = {
-                    viewModel.setAutoInstallNoticeEnabled(!state.autoInstallNoticeEnabled)
-                }
-            )
-        }
     }
+}
 
-    SettingsActionRow(
-        title = stringResource(R.string.about_check_updates),
-        subtitle = stringResource(R.string.about_check_updates_subtitle),
-        trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
-        onClick = {
-            viewModel.checkForUpdates(force = true, showNoUpdateFeedback = true)
-        }
-    )
-
-    if (showChannelDialog) {
-        SettingsSingleChoiceDialog(
-            title = stringResource(R.string.about_update_channel_title),
-            subtitle = stringResource(R.string.update_channel_dialog_subtitle),
-            options = listOf(
-                SettingsPickerOption(
-                    value = UpdateChannel.STABLE,
-                    title = stringResource(R.string.update_channel_stable),
-                    description = stringResource(R.string.update_channel_stable_description)
-                ),
-                SettingsPickerOption(
-                    value = UpdateChannel.BETA,
-                    title = stringResource(R.string.update_channel_beta),
-                    description = stringResource(R.string.update_channel_beta_description)
-                )
-            ),
-            selectedValue = state.updateChannel,
-            onOptionSelected = { channel ->
-                viewModel.setUpdateChannel(channel)
-                showChannelDialog = false
-            },
-            onDismiss = { showChannelDialog = false },
-            width = 500.dp,
-            maxHeight = 320.dp
-        )
-    }
+private fun extractUpdateTag(update: Any?): String? {
+    if (update == null) return null
+    return runCatching {
+        update.javaClass.getMethod("getTag").invoke(update) as? String
+    }.getOrNull()
 }

@@ -348,6 +348,28 @@ class AddonRepositoryImpl(
         triggerRemoteSync()
     }
 
+    suspend fun refreshEnabledAddonManifests() {
+        val urls = preferences.installedAddonUrls.first()
+        if (urls.isEmpty()) return
+        val enabledByUrl = preferences.addonEnabledStates.first()
+            .mapKeys { (url, _) -> canonicalizeUrl(url) }
+        val enabledUrls = urls.filter { url -> enabledByUrl[canonicalizeUrl(url)] ?: true }
+        if (enabledUrls.isEmpty()) return
+        synchronized(manifestRefreshLock) {
+            lastManifestRefreshAttemptTime = clock()
+        }
+        val refreshed = coroutineScope {
+            enabledUrls.map { url ->
+                async { fetchAddon(url) }
+            }.awaitAll()
+        }
+        if (refreshed.any { it is NetworkResult.Success }) {
+            Log.d(TAG, "Manual addon manifest refresh completed for ${enabledUrls.size} addon(s)")
+        } else {
+            Log.w(TAG, "Manual addon manifest refresh failed for all ${enabledUrls.size} addon(s)")
+        }
+    }
+
     suspend fun reconcileWithRemoteAddonUrls(
         remoteUrls: List<String>,
         removeMissingLocal: Boolean = true
@@ -359,7 +381,6 @@ class AddonRepositoryImpl(
         val remoteSet = normalizedRemote.map { normalizeUrl(it) }.toSet()
 
         val initialLocalUrls = preferences.installedAddonUrls.first()
-        val initialLocalSet = initialLocalUrls.map { normalizeUrl(it) }.toSet()
         val shouldRemoveMissingLocal = if (removeMissingLocal && normalizedRemote.isEmpty() && initialLocalUrls.isNotEmpty()) {
             Log.w(
                 TAG,
@@ -370,23 +391,13 @@ class AddonRepositoryImpl(
             removeMissingLocal
         }
 
-     
-        val localByNormalized = linkedMapOf<String, String>()
-        initialLocalUrls.forEach { url ->
-            localByNormalized.putIfAbsent(normalizeUrl(url), canonicalizeUrl(url))
-        }
-
-        val remoteOrdered = normalizedRemote.map { remote ->
-            localByNormalized[normalizeUrl(remote)] ?: remote
-        }
-
         val finalList = if (shouldRemoveMissingLocal) {
-            remoteOrdered
+            normalizedRemote
         } else {
             val extras = initialLocalUrls
                 .map { canonicalizeUrl(it) }
                 .filter { normalizeUrl(it) !in remoteSet }
-            remoteOrdered + extras
+            normalizedRemote + extras
         }
 
         if (shouldRemoveMissingLocal) {
@@ -400,10 +411,9 @@ class AddonRepositoryImpl(
             }
         }
 
-
         val currentCanonical = initialLocalUrls.map { canonicalizeUrl(it) }
         if (finalList != currentCanonical) {
-            preferences.setAddonOrder(finalList)
+            preferences.setAddonOrder(finalList, allowPrimaryProfileWrite = true)
         }
     }
 

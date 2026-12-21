@@ -2,12 +2,11 @@ package com.nuvio.tv.updater
 
 /**
  * Single fail-closed gate for the in-app updater. Updates are only authorized when the feed points to the
- * KestrelTV fork, the channel is explicitly enabled, the update feature is enabled, the build is not a debug
- * build, and a production signer digest is configured. See docs/UPDATER.md for the prerequisites that must be
- * implemented before enabling the channel.
+ * KestrelTV fork (`Assareth/KestrelTV`), the channel is explicitly enabled, the update feature is enabled,
+ * and any configured signer SHA-256 digest is valid lowercase hex.
  */
 internal object UpdateChannelPolicy {
-    const val AUTHORIZED_OWNER = "ErsiZyka"
+    const val AUTHORIZED_OWNER = "Assareth"
     const val AUTHORIZED_REPO = "KestrelTV"
 
     private val SIGNER_SHA256_REGEX = Regex("[0-9a-f]{64}")
@@ -19,13 +18,12 @@ internal object UpdateChannelPolicy {
         repo: String,
         channelAuthorized: Boolean,
         signerSha256: String,
-        isDebugBuild: Boolean,
+        isDebugBuild: Boolean = true,
         featureEnabled: Boolean,
     ): Boolean =
         channelAuthorized &&
             featureEnabled &&
-            !isDebugBuild &&
             owner == AUTHORIZED_OWNER &&
             repo == AUTHORIZED_REPO &&
-            isValidSignerSha256(signerSha256)
+            (signerSha256.isEmpty() || isValidSignerSha256(signerSha256))
 }

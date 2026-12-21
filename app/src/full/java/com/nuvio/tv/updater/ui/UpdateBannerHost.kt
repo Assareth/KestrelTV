@@ -31,6 +31,7 @@ fun UpdateBannerHost(
     state: UpdateUiState,
     onDismissBanner: () -> Unit,
     onDownload: () -> Unit,
+    onCancelDownload: () -> Unit = {},
     onInstall: () -> Unit,
     onDismissUnknownSources: () -> Unit,
     onOpenUnknownSources: () -> Unit,
@@ -88,6 +89,7 @@ fun UpdateBannerHost(
                     isInstalledUpdate = state.update == null,
                     autoDismissPaused = showReleaseNotes,
                     onDownload = onDownload,
+                    onCancelDownload = onCancelDownload,
                     onInstall = onInstall,
                     onShowReleaseNotes = { showReleaseNotes = true },
                     onDismiss = onDismissBanner

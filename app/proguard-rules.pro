@@ -18,6 +18,11 @@
 # Keep TypeToken generic signatures (used in AddonConfigServer/RepositoryConfigServer)
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
+# Keep Gson-serialized local cache models so R8 never renames their fields
+-keep class com.nuvio.tv.data.local.CachedNextUpItem { *; }
+-keep class com.nuvio.tv.data.local.CachedInProgressItem { *; }
+# Keep updater AppUpdate model for release-safe reflection in shared Settings UI
+-keep class com.nuvio.tv.updater.model.AppUpdate { *; }
 
 # ── Retrofit ───────────────────────────────────────────────────────────────────
 # Keep generic signatures for Retrofit service methods

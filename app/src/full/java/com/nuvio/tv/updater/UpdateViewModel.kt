@@ -13,7 +13,11 @@ import com.nuvio.tv.updater.model.AppUpdate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +64,7 @@ class UpdateViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(UpdateUiState())
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
     private var updateCheckJob: Job? = null
+    private var downloadJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -67,11 +72,13 @@ class UpdateViewModel @Inject constructor(
                 downloadStore.clear()
                 return@launch
             }
+            cancelLegacyUpdateJobs(context)
             _uiState.update { it.copy(updatesEnabled = true) }
             val enabled = updatePreferences.updateBannerEnabled.first()
             val channel = updatePreferences.getOrInitializeUpdateChannel()
             val autoInstallEnabled = updatePreferences.autoInstallEnabled.first()
             val autoInstallNoticeEnabled = updatePreferences.autoInstallNoticeEnabled.first()
+            val lastCheckAtMs = updatePreferences.lastCheckAtMs.first()
             _uiState.update {
                 it.copy(
                     updateBannerEnabled = enabled,
@@ -82,8 +89,7 @@ class UpdateViewModel @Inject constructor(
             }
             downloadStore.clearIfInstalled()
             consumeAutoInstalledUpdate()
-            syncBackgroundJobs()
-            if (enabled && !BuildConfig.IS_DEBUG_BUILD) {
+            if (enabled && System.currentTimeMillis() - lastCheckAtMs >= AUTO_CHECK_CACHE_MS) {
                 checkForUpdates(force = false, showNoUpdateFeedback = false)
             }
         }
@@ -112,14 +118,16 @@ class UpdateViewModel @Inject constructor(
 
             result
                 .onSuccess { update ->
-                    val remoteNewer = VersionUtils.isRemoteNewer(update.tag, BuildConfig.VERSION_NAME)
+                    val remoteNewer = VersionUtils.isRemoteNewer(
+                        remote = update.tag,
+                        local = BuildConfig.VERSION_NAME,
+                        remoteCode = update.versionCode,
+                        localCode = BuildConfig.VERSION_CODE.toLong()
+                    )
                     val downloadedFile = if (remoteNewer) downloadStore.downloadedFileFor(update) else null
                     // The release just installed carries the notes the "updated" banner can show.
                     val installedUpdate = _uiState.value.installedUpdate?.let { installed ->
                         if (installed.tag == update.tag) update else installed
-                    }
-                    if (remoteNewer && downloadedFile == null && update.tag != dismissedTag && !BuildConfig.IS_DEBUG_BUILD) {
-                        UpdateJobService.scheduleCheckNow(context)
                     }
                     val shouldShow = UpdateBannerPolicy.shouldShow(
                         isRemoteNewer = remoteNewer,
@@ -166,7 +174,7 @@ class UpdateViewModel @Inject constructor(
                                 if (error is NoEligibleUpdateException) {
                                     noUpdateFeedback(channel)
                                 } else {
-                                    error.message ?: context.getString(R.string.update_error_check_failed)
+                                    mapErrorMessage(error, R.string.update_error_check_failed)
                                 }
                             } else {
                                 null
@@ -222,8 +230,8 @@ class UpdateViewModel @Inject constructor(
         }
         viewModelScope.launch {
             updatePreferences.setUpdateBannerEnabled(enabled)
-            syncBackgroundJobs()
-            if (enabled && changed && !BuildConfig.IS_DEBUG_BUILD) {
+            cancelLegacyUpdateJobs(context)
+            if (enabled && changed) {
                 checkForUpdates(force = false, showNoUpdateFeedback = false)
             }
         }
@@ -235,7 +243,9 @@ class UpdateViewModel @Inject constructor(
         if (state.updateChannel == channel) return
 
         updateCheckJob?.cancel()
-        UpdateJobService.cancelIdleInstall(context)
+        downloadJob?.cancel()
+        downloadJob = null
+        cancelLegacyUpdateJobs(context)
         _uiState.update {
             it.copy(
                 updateChannel = channel,
@@ -254,9 +264,7 @@ class UpdateViewModel @Inject constructor(
         viewModelScope.launch {
             downloadStore.clear()
             updatePreferences.setUpdateChannel(channel)
-            if (!BuildConfig.IS_DEBUG_BUILD) {
-                checkForUpdates(force = true, showNoUpdateFeedback = false)
-            }
+            checkForUpdates(force = true, showNoUpdateFeedback = false)
         }
     }
 
@@ -264,24 +272,30 @@ class UpdateViewModel @Inject constructor(
         if (denyUnauthorizedAction()) return
         val update = _uiState.value.update ?: return
 
-        viewModelScope.launch {
+        downloadJob?.cancel()
+        downloadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isDownloading = true,
                     downloadProgress = 0f,
-                    errorMessage = null
+                    errorMessage = null,
+                    feedbackMessage = null
                 )
             }
 
-            val result = withContext(Dispatchers.IO) {
-                downloadStore.download(update) { downloaded, total ->
-                    val progress = if (total != null && total > 0) {
-                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        null
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    downloadStore.download(update) { downloaded, total ->
+                        val progress = if (total != null && total > 0) {
+                            (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            null
+                        }
+                        _uiState.update { it.copy(downloadProgress = progress) }
                     }
-                    _uiState.update { it.copy(downloadProgress = progress) }
                 }
+            } catch (e: CancellationException) {
+                throw e
             }
 
             result
@@ -302,11 +316,26 @@ class UpdateViewModel @Inject constructor(
                             isDownloading = false,
                             downloadProgress = null,
                             downloadedApkPath = null,
-                            errorMessage = error.message ?: context.getString(R.string.update_error_download_failed),
+                            errorMessage = mapErrorMessage(error, R.string.update_error_download_failed),
                             showBanner = true
                         )
                     }
                 }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        viewModelScope.launch(Dispatchers.IO) {
+            downloadStore.clearPartFiles()
+        }
+        _uiState.update {
+            it.copy(
+                isDownloading = false,
+                downloadProgress = null,
+                feedbackMessage = context.getString(R.string.update_download_cancelled)
+            )
         }
     }
 
@@ -340,10 +369,21 @@ class UpdateViewModel @Inject constructor(
         }
     }
 
+    private fun mapErrorMessage(error: Throwable, fallbackResId: Int): String = when (error) {
+        is UnknownHostException,
+        is ConnectException,
+        is SocketTimeoutException -> context.getString(R.string.update_error_no_connection)
+        is InsufficientStorageException -> context.getString(R.string.update_error_insufficient_storage)
+        is InvalidApkException -> context.getString(R.string.update_error_verification_failed)
+        else -> error.message ?: context.getString(fallbackResId)
+    }
+
     private fun denyUnauthorizedAction(): Boolean {
         if (updateChannelAuthorization.isAuthorized()) return false
         updateCheckJob?.cancel()
-        UpdateJobService.cancelAllJobs(context)
+        downloadJob?.cancel()
+        downloadJob = null
+        cancelLegacyUpdateJobs(context)
         _uiState.update { state ->
             state.copy(
                 updatesEnabled = false,
@@ -394,24 +434,16 @@ class UpdateViewModel @Inject constructor(
         _uiState.update { it.copy(autoInstallEnabled = enabled) }
         viewModelScope.launch {
             updatePreferences.setAutoInstallEnabled(enabled)
-            syncBackgroundJobs()
-            if (enabled && downloadStore.pendingInstall() != null) {
-                UpdateJobService.scheduleIdleInstall(context)
-            }
+            cancelLegacyUpdateJobs(context)
         }
     }
 
-    // Background checks run while the banner or automatic installs are on; the idle install job only with the latter.
-    private fun syncBackgroundJobs() {
-        if (denyUnauthorizedAction()) return
-        if (BuildConfig.IS_DEBUG_BUILD) return
-        val state = _uiState.value
-        if (state.updateBannerEnabled || state.autoInstallEnabled) {
-            UpdateJobService.schedulePeriodicCheck(context)
-        } else {
-            UpdateJobService.cancelPeriodicCheck(context)
-        }
-        if (!state.autoInstallEnabled) UpdateJobService.cancelIdleInstall(context)
+    private fun cancelLegacyUpdateJobs(context: Context) {
+        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? android.app.job.JobScheduler
+            ?: return
+        scheduler.cancel(LEGACY_JOB_ID_CHECK)
+        scheduler.cancel(LEGACY_JOB_ID_INSTALL)
+        scheduler.cancel(LEGACY_JOB_ID_CHECK_NOW)
     }
 
     fun openUnknownSourcesSettings() {
@@ -420,5 +452,12 @@ class UpdateViewModel @Inject constructor(
             ApkInstaller.buildUnknownSourcesSettingsIntent(context),
             Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ).any { runCatching { context.startActivity(it) }.isSuccess }
+    }
+
+    companion object {
+        const val AUTO_CHECK_CACHE_MS = 12L * 60 * 60 * 1000L
+        private const val LEGACY_JOB_ID_CHECK = 10_020
+        private const val LEGACY_JOB_ID_INSTALL = 10_021
+        private const val LEGACY_JOB_ID_CHECK_NOW = 10_022
     }
 }

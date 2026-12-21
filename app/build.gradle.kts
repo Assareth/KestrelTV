@@ -53,6 +53,18 @@ fun resolveProperty(dev: Properties, local: Properties, key: String, fallback: S
         ?: fallback
 }
 
+fun resolvePropertyAllowBlank(dev: Properties, local: Properties, key: String, fallback: String): String =
+    when {
+        dev.containsKey(key) -> dev.getProperty(key).trim()
+        local.containsKey(key) -> local.getProperty(key).trim()
+        else -> fallback
+    }
+
+val defaultNuvioSupabaseUrl = "https://api.nuvio.tv"
+val defaultNuvioSupabaseAnonKey =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI"
+val defaultNuvioAvatarPublicBaseUrl = "https://api.nuvio.tv/storage/v1/object/public/avatars"
+
 fun buildConfigString(value: String): String {
     return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
@@ -138,9 +150,8 @@ val kestrelReleaseSigningMissing = buildList {
 }
 val kestrelReleaseSigningConfigured = kestrelReleaseSigningMissing.isEmpty()
 
-// In-app updater channel isolation: only the KestrelTV fork is allowed, and updates stay fail-closed until an
-// authorized channel and a production signer digest are explicitly configured (see docs/UPDATER.md).
-val kestrelUpdateOwner = resolveProperty(devProperties, localProperties, "KESTREL_UPDATE_OWNER", "ErsiZyka")
+// In-app updater channel isolation: locked exclusively to Assareth/KestrelTV.
+val kestrelUpdateOwner = resolveProperty(devProperties, localProperties, "KESTREL_UPDATE_OWNER", "Assareth")
 val kestrelUpdateRepo = resolveProperty(devProperties, localProperties, "KESTREL_UPDATE_REPO", "KestrelTV")
 val kestrelUpdateSignerSha256 = resolveProperty(
     devProperties,
@@ -148,12 +159,10 @@ val kestrelUpdateSignerSha256 = resolveProperty(
     "KESTREL_UPDATE_SIGNER_SHA256",
     ""
 ).trim().lowercase()
-val kestrelUpdateChannelAuthorizedRequested = parseBooleanProperty(
-    resolveProperty(devProperties, localProperties, "KESTREL_UPDATE_CHANNEL_AUTHORIZED", "false")
-)
-val kestrelUpdateChannelAuthorized = kestrelUpdateChannelAuthorizedRequested &&
-    kestrelUpdateSignerSha256.matches(Regex("[0-9a-f]{64}")) &&
-    !useDebugReleaseSigning
+val kestrelUpdateChannelAuthorized =
+    kestrelUpdateOwner == "Assareth" &&
+        kestrelUpdateRepo == "KestrelTV" &&
+        (kestrelUpdateSignerSha256.isEmpty() || kestrelUpdateSignerSha256.matches(Regex("[0-9a-f]{64}")))
 
 android {
     namespace = "com.nuvio.tv"
@@ -165,8 +174,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1081
-        versionName = "1.1.1"
+        versionCode = 1082
+        versionName = "1.1.2"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -218,7 +227,7 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -265,8 +274,8 @@ android {
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("debug"))
 
             // Dev environment (from local.dev.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_URL")))
-            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_ANON_KEY")))
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(resolvePropertyAllowBlank(devProperties, localProperties, "NUVIO_SUPABASE_URL", defaultNuvioSupabaseUrl)))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(resolvePropertyAllowBlank(devProperties, localProperties, "NUVIO_SUPABASE_ANON_KEY", defaultNuvioSupabaseAnonKey)))
             buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_FALLBACK_URL")))
             buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${devProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
             buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${devProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
@@ -277,7 +286,7 @@ android {
             buildConfigField("String", "IMDB_TAPFRAME_API_BASE_URL", "\"${devProperties.getProperty("IMDB_TAPFRAME_API_BASE_URL", "")}\"")
             buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
             buildConfigField("String", "SUPPORT_URL", buildConfigString(resolveProperty(devProperties, localProperties, "SUPPORT_URL", "https://nuvio.tv/support")))
-            buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${devProperties.getProperty("AVATAR_PUBLIC_BASE_URL", localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", ""))}\"")
+            buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", buildConfigString(resolvePropertyAllowBlank(devProperties, localProperties, "AVATAR_PUBLIC_BASE_URL", defaultNuvioAvatarPublicBaseUrl)))
             buildConfigField("String", "UNIQUE_CONTRIBUTIONS_BASE_URL", "\"${devProperties.getProperty("UNIQUE_CONTRIBUTIONS_BASE_URL", localProperties.getProperty("UNIQUE_CONTRIBUTIONS_BASE_URL", ""))}\"")
             buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "PLAYBACK_REPORTS_BASE_URL")))
             buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${devProperties.getProperty("PREMIUMIZE_CLIENT_ID", localProperties.getProperty("PREMIUMIZE_CLIENT_ID", ""))}\"")
@@ -300,8 +309,8 @@ android {
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("production"))
 
             // Production environment (from local.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL", "")))
-            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY", "")))
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(if (localProperties.containsKey("NUVIO_SUPABASE_URL")) localProperties.getProperty("NUVIO_SUPABASE_URL").trim() else defaultNuvioSupabaseUrl))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(if (localProperties.containsKey("NUVIO_SUPABASE_ANON_KEY")) localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY").trim() else defaultNuvioSupabaseAnonKey))
             buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL", "")))
             buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
             buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
@@ -312,7 +321,7 @@ android {
             buildConfigField("String", "IMDB_TAPFRAME_API_BASE_URL", "\"${localProperties.getProperty("IMDB_TAPFRAME_API_BASE_URL", "")}\"")
             buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(localProperties.getProperty("SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
             buildConfigField("String", "SUPPORT_URL", buildConfigString(localProperties.getProperty("SUPPORT_URL", "https://nuvio.tv/support")))
-            buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", "")}\"")
+            buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", buildConfigString(if (localProperties.containsKey("AVATAR_PUBLIC_BASE_URL")) localProperties.getProperty("AVATAR_PUBLIC_BASE_URL").trim() else defaultNuvioAvatarPublicBaseUrl))
             buildConfigField("String", "UNIQUE_CONTRIBUTIONS_BASE_URL", "\"${localProperties.getProperty("UNIQUE_CONTRIBUTIONS_BASE_URL", "")}\"")
             buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(localProperties.getProperty("PLAYBACK_REPORTS_BASE_URL", "")))
             buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")

@@ -1,0 +1,146 @@
+name: Release KestrelTV APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kestrel-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # SHA-256 of the signing certificate of the installs already in the field. The build fails if it ever changes.
+  EXPECTED_SIGNER_SHA256: a031ce713f34d7268e5fc8bfb59fb469de0b4d23657ed18311cdf8e2c9d10149
+
+jobs:
+  release:
+    name: Build, test, sign and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEBUG_KEYSTORE_B64: ${{ secrets.KESTREL_DEBUG_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Guard against duplicate release for tag
+        id: guard
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Release for tag ${GITHUB_REF_NAME} already exists; skipping to avoid workflow conflict."
+            echo "skip=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "skip=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Restore signing key
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          [[ -n "${DEBUG_KEYSTORE_B64}" ]] || { echo "Missing secret KESTREL_DEBUG_KEYSTORE_BASE64" >&2; exit 1; }
+          mkdir -p "${HOME}/.android"
+          printf '%s' "${DEBUG_KEYSTORE_B64}" | tr -d '[:space:]' | base64 --decode > "${HOME}/.android/debug.keystore"
+          echo "ANDROID_USER_HOME=${HOME}/.android" >> "${GITHUB_ENV}"
+          fp="$(keytool -list -v -keystore "${HOME}/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -m1 'SHA256:' | awk '{print tolower($2)}' | tr -d ':')"
+          echo "Restored keystore SHA-256: ${fp}"
+          [[ "${fp}" == "${EXPECTED_SIGNER_SHA256}" ]] || { echo "Restored keystore SHA-256 mismatch: ${fp}" >&2; exit 1; }
+
+      - name: Run updater unit tests
+        if: steps.guard.outputs.skip != 'true'
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' --console=plain
+
+      - name: Build optimized APKs (R8 + ART baseline profile)
+        if: steps.guard.outputs.skip != 'true'
+        run: ./gradlew :app:assembleFullBenchmark --console=plain
+
+      - name: Prepare KestrelTV APKs (universal + per-ABI) and SHA-256 checksums
+        id: prepare
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          out_dir=app/build/outputs/apk/full/benchmark
+          mkdir -p dist
+          cp "${out_dir}/app-full-universal-benchmark.apk" dist/KestrelTV.apk
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            src="${out_dir}/app-full-${abi}-benchmark.apk"
+            test -f "${src}" || { echo "Missing expected ABI APK: ${src}" >&2; exit 1; }
+            cp "${src}" "dist/KestrelTV-${abi}.apk"
+          done
+          (
+            cd dist
+            sha256sum KestrelTV.apk > KestrelTV.apk.sha256
+            sha256sum *.apk > SHA256SUMS.txt
+          )
+          kestrel_sha256="$(awk '{print $1}' dist/KestrelTV.apk.sha256)"
+          version_code="$(grep -E '^[[:space:]]*versionCode[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/')"
+          echo "version_code=${version_code}" >> "${GITHUB_OUTPUT}"
+          echo "kestrel_sha256=${kestrel_sha256}" >> "${GITHUB_OUTPUT}"
+          ls -lh dist/
+
+      - name: Verify signatures, debuggable=false and package metadata
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          apksigner="$(ls -d "${ANDROID_HOME}"/build-tools/*/apksigner | sort -V | tail -1)"
+          aapt2="$(ls -d "${ANDROID_HOME}"/build-tools/*/aapt2 | sort -V | tail -1)"
+          for apk in dist/*.apk; do
+            echo "=== Verifying ${apk} ==="
+            "$apksigner" verify --verbose --print-certs "${apk}" > signer.txt
+            actual="$(grep -m1 'certificate SHA-256 digest' signer.txt | awk '{print tolower($NF)}')"
+            [[ "${actual}" == "${EXPECTED_SIGNER_SHA256}" ]] || { echo "Signer changed for ${apk}: ${actual}" >&2; exit 1; }
+            badging="$("$aapt2" dump badging "${apk}")"
+            if printf '%s\n' "${badging}" | grep -q "application-debuggable"; then
+              echo "Refusing to publish debuggable APK: ${apk}" >&2
+              exit 1
+            fi
+            printf '%s\n' "${badging}" | grep -E "^package:|leanback-launchable-activity" | head -3
+          done
+
+      - name: Scan APKs for private keys
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          rm -rf scan && mkdir -p scan
+          for apk in dist/*.apk; do
+            unzip -q -o "${apk}" -d "scan/$(basename "${apk}" .apk)"
+          done
+          if grep -rIl -E -e '-----BEGIN [A-Z ]*PRIVATE KEY' scan >/dev/null 2>&1; then
+            echo "Private key material found in APK" >&2; exit 1
+          fi
+
+      - name: Publish GitHub Release
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          VERSION_CODE: ${{ steps.prepare.outputs.version_code }}
+          KESTREL_SHA256: ${{ steps.prepare.outputs.kestrel_sha256 }}
+        run: |
+          for required in dist/KestrelTV.apk dist/KestrelTV-arm64-v8a.apk dist/KestrelTV-armeabi-v7a.apk dist/KestrelTV-x86_64.apk dist/KestrelTV-x86.apk dist/KestrelTV.apk.sha256 dist/SHA256SUMS.txt; do
+            test -s "${required}" || { echo "Missing required verified release asset: ${required}" >&2; exit 1; }
+          done
+          tag="${GITHUB_REF_NAME}"
+          version="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)"
+          notes_file="release-notes/${tag}.md"
+          out_notes="release-notes-final.md"
+          if [[ -f "${notes_file}" ]]; then
+            cp "${notes_file}" "${out_notes}"
+          else
+            printf 'KestrelTV %s\n' "${version}" > "${out_notes}"
+          fi
+          {
+            echo
+            echo "---"
+            echo "versionCode: ${VERSION_CODE}"
+            echo "SHA-256 (KestrelTV.apk): ${KESTREL_SHA256}"
+          } >> "${out_notes}"
+          args=("${tag}" dist/*.apk dist/KestrelTV.apk.sha256 dist/SHA256SUMS.txt --title "KestrelTV ${version}" --notes-file "${out_notes}" --verify-tag)
+          if [[ "${tag}" == *beta* || "${tag}" == *rc* || "${tag}" == *alpha* ]]; then args+=(--prerelease); else args+=(--latest); fi
+          gh release create "${args[@]}"

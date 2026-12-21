@@ -136,9 +136,9 @@ class AddonPreferences @Inject constructor(
         return changed
     }
 
-    suspend fun setAddonOrder(urls: List<String>): Boolean {
-            val active = profileManager.activeProfile
-            if (active != null && !active.isPrimary && active.usesPrimaryAddons) return false
+    suspend fun setAddonOrder(urls: List<String>, allowPrimaryProfileWrite: Boolean = false): Boolean {
+        val active = profileManager.activeProfile
+        if (!allowPrimaryProfileWrite && active != null && !active.isPrimary && active.usesPrimaryAddons) return false
         var changed = false
         store().edit { preferences ->
             val orderedUrls = urls.map(::canonicalizeUrl)
@@ -169,9 +169,9 @@ class AddonPreferences @Inject constructor(
         return changed
     }
 
-    suspend fun setAddonEnabledStates(states: Map<String, Boolean>) {
+    suspend fun setAddonEnabledStates(states: Map<String, Boolean>, allowPrimaryProfileWrite: Boolean = false) {
         val active = profileManager.activeProfile
-        if (active != null && !active.isPrimary && active.usesPrimaryAddons) return
+        if (!allowPrimaryProfileWrite && active != null && !active.isPrimary && active.usesPrimaryAddons) return
         store().edit { preferences ->
             preferences[addonEnabledStatesKey] = gson.toJson(
                 states.mapKeys { (url, _) -> canonicalizeUrl(url) }

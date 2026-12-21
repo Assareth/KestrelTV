@@ -102,13 +102,29 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
         return File(dir, "nextup_${profileId}.json")
     }
 
+    @Suppress("SENSELESS_COMPARISON")
     suspend fun getNextUpSnapshot(): List<CachedNextUpItem> = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
                 val file = nextUpFile()
                 if (!file.exists()) return@withContext emptyList()
-                gson.fromJson(file.readText(), object : TypeToken<List<CachedNextUpItem>>() {}.type)
-                    ?: emptyList()
+                val raw: List<CachedNextUpItem> = gson.fromJson(
+                    file.readText(),
+                    object : TypeToken<List<CachedNextUpItem>>() {}.type
+                ) ?: return@withContext emptyList()
+                val sanitized = raw.mapNotNull { item ->
+                    if (item == null || item.contentId == null || item.contentType == null || item.name == null || item.videoId == null) {
+                        null
+                    } else if (item.genres == null) {
+                        item.copy(genres = emptyList())
+                    } else {
+                        item
+                    }
+                }
+                if (sanitized.size < raw.size) {
+                    Log.w(TAG, "Dropped ${raw.size - sanitized.size} invalid next-up cache entries (legacy/obfuscated JSON)")
+                }
+                sanitized
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to read next-up cache: ${e.message}")
                 emptyList()
@@ -148,13 +164,29 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
         return File(dir, "inprogress_${profileId}.json")
     }
 
+    @Suppress("SENSELESS_COMPARISON")
     suspend fun getInProgressSnapshot(): List<CachedInProgressItem> = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
                 val file = inProgressFile()
                 if (!file.exists()) return@withContext emptyList()
-                gson.fromJson(file.readText(), object : TypeToken<List<CachedInProgressItem>>() {}.type)
-                    ?: emptyList()
+                val raw: List<CachedInProgressItem> = gson.fromJson(
+                    file.readText(),
+                    object : TypeToken<List<CachedInProgressItem>>() {}.type
+                ) ?: return@withContext emptyList()
+                val sanitized = raw.mapNotNull { item ->
+                    if (item == null || item.contentId == null || item.contentType == null || item.name == null || item.videoId == null) {
+                        null
+                    } else if (item.genres == null) {
+                        item.copy(genres = emptyList())
+                    } else {
+                        item
+                    }
+                }
+                if (sanitized.size < raw.size) {
+                    Log.w(TAG, "Dropped ${raw.size - sanitized.size} invalid in-progress cache entries (legacy/obfuscated JSON)")
+                }
+                sanitized
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to read in-progress cache: ${e.message}")
                 emptyList()

@@ -69,6 +69,7 @@ class ProfileManager @Inject constructor(
         val exists = profiles.value.any { it.id == id }
         if (exists) {
             profileDataStore.setActiveProfile(id)
+            activeProfileId.first { it == id }
         }
     }
 

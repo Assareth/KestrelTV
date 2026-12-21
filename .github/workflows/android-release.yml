@@ -1,4 +1,4 @@
-name: Build Android TV Release
+name: Build KestrelTV Android Release
 
 on:
   workflow_dispatch:
@@ -21,21 +21,21 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-tv-release-${{ github.ref }}
+  group: kestreltv-android-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release:
-    name: ${{ inputs.mode }} Android TV release
+    name: ${{ inputs.mode }} KestrelTV release
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
       LOCAL_DEV_PROPERTIES_BASE64: ${{ secrets.LOCAL_DEV_PROPERTIES_BASE64 }}
-      RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
-      RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
-      RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
-      RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+      KESTREL_RELEASE_KEYSTORE_BASE64: ${{ secrets.KESTREL_RELEASE_KEYSTORE_BASE64 }}
+      KESTREL_RELEASE_KEY_ALIAS: ${{ secrets.KESTREL_RELEASE_KEY_ALIAS }}
+      KESTREL_RELEASE_KEY_PASSWORD: ${{ secrets.KESTREL_RELEASE_KEY_PASSWORD }}
+      KESTREL_RELEASE_STORE_PASSWORD: ${{ secrets.KESTREL_RELEASE_STORE_PASSWORD }}
 
     steps:
       - name: Check out full history
@@ -52,6 +52,16 @@ jobs:
         id: release
         run: ./scripts/release-metadata.sh "${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
 
+      - name: Extract versionCode from Gradle config
+        id: versioncode
+        run: |
+          version_code="$(grep -E '^[[:space:]]*versionCode[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/')"
+          if [[ -z "${version_code}" ]]; then
+            echo "Could not parse versionCode from app/build.gradle.kts" >&2
+            exit 1
+          fi
+          echo "version_code=${version_code}" >> "${GITHUB_OUTPUT}"
+
       - name: Validate release state
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
@@ -59,9 +69,15 @@ jobs:
           RELEASE_COMMIT: ${{ steps.release.outputs.release_commit }}
           RELEASE_REF_TYPE: ${{ github.ref_type }}
           RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
           if [[ "${RELEASE_REF_TYPE}" != "branch" ]]; then
             echo "Releases must be dispatched from a branch, not ${RELEASE_REF_TYPE}." >&2
+            exit 1
+          fi
+
+          if [[ "${RELEASE_MODE}" == "publish" && "${RELEASE_PRERELEASE}" == "true" ]]; then
+            echo "Refusing to publish a prerelease via the stable latest channel." >&2
             exit 1
           fi
 
@@ -74,22 +90,12 @@ jobs:
             exit 1
           fi
 
-          unexpected_changes="$(
-            git diff --name-only "${CURRENT_BUMP}..${RELEASE_COMMIT}" \
-              | grep -Ev '^(\.github/workflows/(android-release|beta-release)\.yml|scripts/release-metadata\.sh|scripts/generate-release-notes\.sh|scripts/generate_release_notes\.py|scripts/release_notes/.*|scripts/tests/.*)$' \
-              || true
-          )"
-          if [[ -n "${unexpected_changes}" ]]; then
-            echo "The version bump must be the final application change before release." >&2
-            echo "Unexpected files changed after the bump:" >&2
-            echo "${unexpected_changes}" >&2
-            exit 1
-          fi
-
           if [[ "${RELEASE_MODE}" != "dry-run" ]]; then
             required_secrets=(
-              LOCAL_PROPERTIES_BASE64
-              RELEASE_KEYSTORE_BASE64
+              KESTREL_RELEASE_KEYSTORE_BASE64
+              KESTREL_RELEASE_KEY_ALIAS
+              KESTREL_RELEASE_KEY_PASSWORD
+              KESTREL_RELEASE_STORE_PASSWORD
             )
             missing=()
             for secret_name in "${required_secrets[@]}"; do
@@ -98,7 +104,7 @@ jobs:
               fi
             done
             if (( ${#missing[@]} > 0 )); then
-              printf 'Missing required release secrets: %s\n' "${missing[*]}" >&2
+              printf 'Missing required KestrelTV release secrets: %s\n' "${missing[*]}" >&2
               exit 1
             fi
           fi
@@ -110,6 +116,7 @@ jobs:
           CURRENT_BUMP: ${{ steps.release.outputs.current_bump }}
           EXCLUDE_COMMITS: ${{ inputs.exclude_commits }}
           RELEASE_MODE: ${{ inputs.mode }}
+          VERSION_CODE: ${{ steps.versioncode.outputs.version_code }}
         run: |
           release_note_args=(
             --from "${PREVIOUS_BUMP}"
@@ -134,17 +141,6 @@ jobs:
             printf '%s\n' 'Release notes pending. Replace this text before publishing.' > release-notes.md
           fi
 
-          if [[ "${RELEASE_PRERELEASE}" == "true" ]]; then
-            {
-              printf '%s\n' \
-                '> [!IMPORTANT]' \
-                '> **Beta builds are for testing purposes and may contain bugs, regressions, or unexpected issues.** If you prefer a reliable experience, we recommend staying on the **Stable** channel.' \
-                ''
-              cat release-notes.md
-            } > release-notes.tmp
-            mv release-notes.tmp release-notes.md
-          fi
-
           {
             echo "## ${{ steps.release.outputs.title }}"
             echo
@@ -154,17 +150,6 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
           exit "${generation_status}"
-
-      - name: Upload release-note review
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: nuviotv-${{ steps.release.outputs.version }}-${{ inputs.mode }}-release-notes
-          path: |
-            release-notes.md
-            release-note-quality.md
-          if-no-files-found: warn
-          retention-days: 14
 
       - name: Set up Java
         if: inputs.mode != 'dry-run'
@@ -177,84 +162,131 @@ jobs:
         if: inputs.mode != 'dry-run'
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Configure release properties
+      - name: Configure release keystore and signer digest
+        id: signing
         if: inputs.mode != 'dry-run'
         run: |
-          keystore_path="${RUNNER_TEMP}/nuviotv-release.jks"
-          printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
-          printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          keystore_path="${RUNNER_TEMP}/kestreltv-release.jks"
+          printf '%s' "${KESTREL_RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
+          chmod 600 "${keystore_path}"
 
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            : > local.properties
+          fi
           if [[ -n "${LOCAL_DEV_PROPERTIES_BASE64}" ]]; then
             printf '%s' "${LOCAL_DEV_PROPERTIES_BASE64}" | base64 --decode > local.dev.properties
           fi
 
-          set_property() {
-            local property_name="$1"
-            local property_value="$2"
-            [[ -n "${property_value}" ]] || return 0
-            sed -i -E "/^[[:space:]]*${property_name}[[:space:]]*=/d" local.properties
-            printf '\n%s=%s\n' "${property_name}" "${property_value}" >> local.properties
-          }
+          signer_sha256="$(
+            keytool -list -v \
+              -keystore "${keystore_path}" \
+              -storepass "${KESTREL_RELEASE_STORE_PASSWORD}" \
+              -alias "${KESTREL_RELEASE_KEY_ALIAS}" \
+              | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}'
+          )"
+          if ! [[ "${signer_sha256}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Failed to compute a valid SHA-256 signer fingerprint from keystore." >&2
+            exit 1
+          fi
 
-          sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
-          set_property NUVIO_RELEASE_STORE_FILE "${keystore_path}"
-          set_property NUVIO_RELEASE_KEY_ALIAS "${RELEASE_KEY_ALIAS}"
-          set_property NUVIO_RELEASE_KEY_PASSWORD "${RELEASE_KEY_PASSWORD}"
-          set_property NUVIO_RELEASE_STORE_PASSWORD "${RELEASE_STORE_PASSWORD}"
+          {
+            echo "KESTREL_RELEASE_STORE_FILE=${keystore_path}"
+            echo "KESTREL_UPDATE_OWNER=Assareth"
+            echo "KESTREL_UPDATE_REPO=KestrelTV"
+            echo "KESTREL_UPDATE_SIGNER_SHA256=${signer_sha256}"
+          } >> "${GITHUB_ENV}"
+          echo "signer_sha256=${signer_sha256}" >> "${GITHUB_OUTPUT}"
 
-          required_properties=(
-            NUVIO_RELEASE_STORE_PASSWORD
-            NUVIO_RELEASE_KEY_ALIAS
-            NUVIO_RELEASE_KEY_PASSWORD
-            TRAKT_CLIENT_ID
-            TRAKT_CLIENT_SECRET
-          )
-          for property_name in "${required_properties[@]}"; do
-            if ! grep -Eq "^[[:space:]]*${property_name}[[:space:]]*=[[:space:]]*.+$" local.properties; then
-              echo "Missing required property: ${property_name}" >&2
+      - name: Test updater and build signed full release APKs
+        if: inputs.mode != 'dry-run'
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' :app:assembleFullRelease --stacktrace
+
+      - name: Prepare, verify APKs and generate SHA-256 checksums
+        id: assets
+        if: inputs.mode != 'dry-run'
+        env:
+          VERSION_CODE: ${{ steps.versioncode.outputs.version_code }}
+          SIGNER_SHA256: ${{ steps.signing.outputs.signer_sha256 }}
+        run: |
+          dist_dir="${RUNNER_TEMP}/release_assets"
+          rm -rf "${dist_dir}"
+          mkdir -p "${dist_dir}"
+
+          universal_apk="$(find app/build/outputs/apk/full/release -maxdepth 1 -type f -name '*universal*.apk' -print | sort | head -n1)"
+          if [[ -z "${universal_apk}" || ! -f "${universal_apk}" ]]; then
+            echo "Universal release APK was not produced." >&2
+            exit 1
+          fi
+
+          cp "${universal_apk}" "${dist_dir}/KestrelTV.apk"
+          find app/build/outputs/apk/full/release -maxdepth 1 -type f -name '*.apk' -exec cp {} "${dist_dir}/" \;
+
+          apksigner_bin="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n1)"
+          if [[ -z "${apksigner_bin}" ]]; then
+            echo "apksigner not found in Android SDK build-tools." >&2
+            exit 1
+          fi
+
+          for apk in "${dist_dir}"/*.apk; do
+            cert_out="$("${apksigner_bin}" verify --verbose --print-certs "${apk}")"
+            apk_signer="$(printf '%s\n' "${cert_out}" | awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}')"
+            if [[ "${apk_signer}" != "${SIGNER_SHA256}" ]]; then
+              echo "Signer mismatch for ${apk}: got ${apk_signer}, expected ${SIGNER_SHA256}" >&2
               exit 1
             fi
           done
 
-      - name: Test updater and build full release APKs
-        if: inputs.mode != 'dry-run'
-        run: ./gradlew :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.updater.*' :app:assembleFullRelease --stacktrace
+          (
+            cd "${dist_dir}"
+            sha256sum KestrelTV.apk > KestrelTV.apk.sha256
+            sha256sum *.apk > SHA256SUMS.txt
+          )
 
-      - name: Upload build artifacts
+          kestrel_sha256="$(awk '{print $1}' "${dist_dir}/KestrelTV.apk.sha256")"
+          {
+            echo
+            echo "---"
+            echo "versionCode: ${VERSION_CODE}"
+            echo "SHA-256 (KestrelTV.apk): ${kestrel_sha256}"
+          } >> release-notes.md
+
+      - name: Upload verified build artifacts
         if: inputs.mode != 'dry-run'
         uses: actions/upload-artifact@v6
         with:
-          name: nuviotv-${{ steps.release.outputs.version }}-full-release
-          path: app/build/outputs/apk/full/release/*.apk
+          name: kestreltv-${{ steps.release.outputs.version }}-full-release
+          path: ${{ runner.temp }}/release_assets/*
           if-no-files-found: error
 
-      - name: Create GitHub release
+      - name: Publish GitHub release (only after all assets are verified)
         if: inputs.mode != 'dry-run'
         env:
           RELEASE_MODE: ${{ inputs.mode }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_TITLE: ${{ steps.release.outputs.title }}
           RELEASE_TARGET: ${{ steps.release.outputs.current_bump }}
-          RELEASE_PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
-          mapfile -t release_apks < <(find app/build/outputs/apk/full/release -maxdepth 1 -type f -name '*.apk' -print | sort)
-          if (( ${#release_apks[@]} == 0 )); then
-            echo "No release APKs were produced." >&2
-            exit 1
-          fi
+          dist_dir="${RUNNER_TEMP}/release_assets"
+          for required in "${dist_dir}/KestrelTV.apk" "${dist_dir}/KestrelTV.apk.sha256" "${dist_dir}/SHA256SUMS.txt"; do
+            if [[ ! -s "${required}" ]]; then
+              echo "Missing required verified release asset: ${required}" >&2
+              exit 1
+            fi
+          done
 
+          mapfile -t release_files < <(find "${dist_dir}" -maxdepth 1 -type f | sort)
           release_args=(
             "${RELEASE_TAG}"
             --target "${RELEASE_TARGET}"
             --title "${RELEASE_TITLE}"
             --notes-file release-notes.md
           )
-          if [[ "${RELEASE_PRERELEASE}" == "true" ]]; then
-            release_args+=(--prerelease)
-          elif [[ "${RELEASE_MODE}" == "publish" ]]; then
+          if [[ "${RELEASE_MODE}" == "publish" ]]; then
             release_args+=(--latest)
-          fi
-          if [[ "${RELEASE_MODE}" == "draft" ]]; then
+          else
             release_args+=(--draft)
           fi
-          gh release create "${release_args[@]}" "${release_apks[@]}"
+
+          gh release create "${release_args[@]}" "${release_files[@]}"

@@ -20,6 +20,22 @@ class ReleaseSelectorTest {
     }
 
     @Test
+    fun `stable channel excludes drafts and names containing RC alpha beta or preview`() {
+        val releases = listOf(
+            release(tag = "1.5.0", draft = true),
+            release(tag = "1.4.0", name = "KestrelTV 1.4.0 RC 1"),
+            release(tag = "1.3.0", name = "1.3.0-alpha"),
+            release(tag = "1.2.0", name = "Beta 1.2.0"),
+            release(tag = "1.1.5", name = "1.1.5 preview"),
+            release(tag = "1.1.0", name = "1.1.0")
+        )
+
+        val selected = ReleaseSelector.eligibleReleases(releases, UpdateChannel.STABLE)
+
+        assertEquals(listOf("1.1.0"), selected.map { it.tagName })
+    }
+
+    @Test
     fun `beta channel prefers final promotion over its betas`() {
         val releases = listOf(
             release("1.1.0-beta.10", prerelease = true),

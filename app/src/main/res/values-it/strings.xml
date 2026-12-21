@@ -375,8 +375,13 @@
 <string name="about_update_banner_subtitle">Mostra un banner quando è disponibile una nuova versione</string>
 <string name="about_update_channel_title">Canale di aggiornamento</string>
 <string name="about_update_channel_subtitle">Scegli il tipo di aggiornamenti dell\'app da ricevere</string>
+<string name="about_updates_section">Aggiornamenti</string>
+<string name="about_current_version_value">v%1$s (%2$d)</string>
+<string name="about_update_startup_check_title">Controllo automatico all\'avvio</string>
+<string name="about_update_startup_check_subtitle">Controlla in modo asincrono ogni 12 ore all\'apertura dell\'app</string>
 <string name="about_check_updates">Controlla aggiornamenti</string>
 <string name="about_check_updates_subtitle">Scarica l\'ultima versione</string>
+<string name="about_check_updates_available">Aggiornamento disponibile: %1$s</string>
 <string name="update_channel_stable">Stabile</string>
 <string name="update_channel_beta">Beta</string>
 <string name="update_channel_dialog_subtitle">Scegli il tipo di aggiornamenti che vuoi ricevere</string>
@@ -2181,8 +2186,13 @@
 <string name="update_available">Aggiornamento disponibile</string>
 <string name="update_downloading">Download aggiornamento in corso</string>
 <string name="update_download">Scarica</string>
+<string name="update_download_and_update">Scarica e aggiorna</string>
+<string name="update_later">Più tardi</string>
+<string name="update_cancel_download">Annulla</string>
 <string name="update_downloading_ellipsis">Download in corso…</string>
 <string name="update_downloading_progress">Download %1$d%%</string>
+<string name="update_downloading_status">Download aggiornamento… %1$d%%</string>
+<string name="update_download_cancelled">Download annullato.</string>
 <string name="update_preparing_download">Preparazione download</string>
 <string name="update_release_notes">Note di rilascio</string>
 <string name="update_no_release_notes">Nessuna nota di rilascio fornita.</string>
@@ -2255,6 +2265,9 @@
 <string name="update_error_check_failed">Controllo aggiornamento fallito</string>
 <string name="update_error_download_failed">Download fallito</string>
 <string name="update_error_apk_missing">Il file scaricato è mancante</string>
+<string name="update_error_insufficient_storage">Spazio di archiviazione insufficiente per scaricare l\'aggiornamento.</string>
+<string name="update_error_verification_failed">Verifica dell\'aggiornamento non riuscita. Il file è stato rimosso per sicurezza.</string>
+<string name="update_error_no_connection">Nessuna connessione internet. Riprova più tardi.</string>
 
     <!-- Profile PIN errors -->
 <string name="profile_pin_save_error">Impossibile salvare il PIN. Riprova.</string>

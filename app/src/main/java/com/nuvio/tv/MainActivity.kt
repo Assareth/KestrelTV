@@ -1160,14 +1160,18 @@ open class MainActivity : ComponentActivity() {
 
                     val updateViewModel: UpdateViewModel = hiltViewModel(this@MainActivity)
                     val updateState by updateViewModel.uiState.collectAsState()
+                    val isTrailerPlaying by trailerPlayerPool.isTrailerPlaying.collectAsState()
                     val updateBannerState = updateState.copy(
-                        showBanner = updateState.showBanner && currentRoute?.startsWith("player/") != true
+                        showBanner = updateState.showBanner &&
+                            currentRoute?.startsWith("player/") != true &&
+                            !isTrailerPlaying
                     )
 
                     UpdateBannerHost(
                         state = updateBannerState,
                         onDismissBanner = updateViewModel::dismissBanner,
                         onDownload = updateViewModel::downloadUpdate,
+                        onCancelDownload = updateViewModel::cancelDownload,
                         onInstall = updateViewModel::installUpdateOrRequestPermission,
                         onDismissUnknownSources = updateViewModel::dismissUnknownSourcesDialog,
                         onOpenUnknownSources = updateViewModel::openUnknownSourcesSettings,
@@ -1241,7 +1245,6 @@ open class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            val isTrailerPlaying by trailerPlayerPool.isTrailerPlaying.collectAsState()
                             LaunchedEffect(isTrailerPlaying) {
                                 if (!isTrailerPlaying) ambientIdleController.onInteraction()
                             }
@@ -1593,8 +1596,8 @@ private fun LegacySidebarScaffold(
                                             .background(color = profileBgColor, shape = profileItemShape)
                                             .onFocusChanged { isProfileFocused = it.isFocused }
                                             .clickable {
-                                                onSwitchProfile()
                                                 drawerState.setValue(DrawerValue.Closed)
+                                                onSwitchProfile()
                                             }
                                             .semantics { role = Role.Button },
                                         verticalAlignment = Alignment.CenterVertically

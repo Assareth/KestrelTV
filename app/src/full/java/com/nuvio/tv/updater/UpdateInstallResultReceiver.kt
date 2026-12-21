@@ -54,6 +54,19 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
     private fun retryAfterFailure(context: Context, apkFile: File?, background: Boolean, withDexMetadata: Boolean) {
         if (!UpdateChannelAuthorization.fromBuildConfig().isAuthorized()) return
         if (apkFile == null || !apkFile.exists()) return
+        val updatesDir = File(context.filesDir, "updates")
+        when (val verification = ApkVerifier.verify(context, apkFile, updatesDir)) {
+            ApkVerificationResult.Valid -> Unit
+            is ApkVerificationResult.Invalid -> {
+                Log.w(TAG, "Refusing to retry install of invalid APK: ${verification.reason}")
+                val canonicalDir = runCatching { updatesDir.canonicalPath + File.separator }.getOrNull()
+                val canonicalFile = runCatching { apkFile.canonicalPath }.getOrNull()
+                if (canonicalDir != null && canonicalFile != null && canonicalFile.startsWith(canonicalDir)) {
+                    apkFile.delete()
+                }
+                return
+            }
+        }
         runCatching {
             when {
                 withDexMetadata -> ApkInstaller.install(context, apkFile, background, withDexMetadata = false)

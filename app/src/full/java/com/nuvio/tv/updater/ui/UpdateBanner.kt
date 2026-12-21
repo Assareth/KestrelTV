@@ -7,8 +7,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -42,7 +44,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,8 +61,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.theme.ThemeColors
-import com.nuvio.tv.ui.theme.accentBrush
 import com.nuvio.tv.updater.UpdateUiState
 import com.nuvio.tv.updater.model.AppUpdate
 
@@ -74,6 +73,7 @@ internal fun UpdateBanner(
     isInstalledUpdate: Boolean,
     autoDismissPaused: Boolean,
     onDownload: () -> Unit,
+    onCancelDownload: () -> Unit = {},
     onInstall: () -> Unit,
     onShowReleaseNotes: () -> Unit,
     onDismiss: () -> Unit
@@ -87,18 +87,16 @@ internal fun UpdateBanner(
         label = "updateBannerProgress"
     )
     val containerColor = NuvioTheme.colors.BackgroundElevated
-    // A light accent (White, Graphite, Gold, ...) washes out the light title on a solid fill, and its dark
-    // on-accent text is unreadable on the banner until the fill reaches it. Tint instead, as White always did.
-    val lightAccent = NuvioTheme.colors.OnSecondary.luminance() < 0.5f
-    val progressBrush = ThemeColors.getColorPalette(NuvioTheme.currentTheme).accentBrush()
-    val progressAlpha = if (lightAccent) 0.18f else 1f
+    val trackColor = NuvioTheme.colors.BackgroundCard
+    val accentColor = NuvioTheme.colors.Secondary
     val dividerColor = NuvioTheme.colors.Border
     var bannerHasFocus by remember { mutableStateOf(false) }
+
     val subtitle = when {
         isInstalledUpdate -> stringResource(R.string.update_installed_automatically)
         state.errorMessage != null -> state.errorMessage
         state.isDownloading && state.downloadProgress != null -> stringResource(
-            R.string.update_downloading_progress,
+            R.string.update_downloading_status,
             (state.downloadProgress * 100).toInt().coerceIn(0, 100)
         )
         state.isDownloading -> stringResource(R.string.update_preparing_download)
@@ -115,13 +113,6 @@ internal fun UpdateBanner(
             .fillMaxWidth()
             .drawBehind {
                 drawRect(containerColor)
-                if (progress > 0f) {
-                    drawRect(
-                        brush = progressBrush,
-                        alpha = progressAlpha,
-                        size = Size(width = size.width * progress, height = size.height)
-                    )
-                }
                 drawRect(
                     color = dividerColor,
                     topLeft = Offset(0f, size.height - 1.dp.toPx()),
@@ -134,12 +125,11 @@ internal fun UpdateBanner(
                 .fillMaxWidth()
                 .onFocusChanged { bannerHasFocus = it.hasFocus }
                 .heightIn(min = 76.dp)
-                .padding(horizontal = 32.dp, vertical = 10.dp),
+                .padding(horizontal = 32.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (isInstalledUpdate) {
-                // Same success green in every theme, with a white check on top.
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -157,14 +147,14 @@ internal fun UpdateBanner(
                 Icon(
                     imageVector = Icons.Default.CloudDownload,
                     contentDescription = null,
-                    tint = NuvioTheme.colors.TextPrimary,
+                    tint = if (state.errorMessage != null) NuvioTheme.colors.Error else accentColor,
                     modifier = Modifier.size(28.dp)
                 )
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = updateLabel,
@@ -181,13 +171,29 @@ internal fun UpdateBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = when {
                         state.errorMessage != null -> NuvioTheme.colors.Error
-                        state.isDownloading && lightAccent -> NuvioTheme.colors.TextPrimary
-                        state.isDownloading -> NuvioTheme.colors.OnSecondary
                         else -> NuvioTheme.colors.TextSecondary
                     },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (state.isDownloading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .padding(top = 2.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(trackColor)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(accentColor)
+                        )
+                    }
+                }
             }
 
             UpdateBannerIconButton(
@@ -199,10 +205,35 @@ internal fun UpdateBanner(
 
             // An update installed automatically has nothing left to download or install.
             if (!isInstalledUpdate) {
+                if (!state.isDownloading) {
+                    Button(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.colors(
+                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContentColor = NuvioTheme.colors.TextPrimary
+                        ),
+                        border = ButtonDefaults.border(
+                            focusedBorder = Border(
+                                border = BorderStroke(2.dp, NuvioTheme.colors.FocusRing),
+                                shape = RoundedCornerShape(50)
+                            )
+                        ),
+                        shape = ButtonDefaults.shape(RoundedCornerShape(50)),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_later),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
                 Button(
                     onClick = {
                         when {
-                            state.isDownloading -> Unit
+                            state.isDownloading -> onCancelDownload()
                             state.downloadedApkPath != null -> onInstall()
                             else -> onDownload()
                         }
@@ -216,34 +247,32 @@ internal fun UpdateBanner(
                         contentColor = NuvioTheme.colors.OnSecondary,
                         focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
                     ),
+                    border = ButtonDefaults.border(
+                        focusedBorder = Border(
+                            border = BorderStroke(2.dp, NuvioTheme.colors.FocusRing),
+                            shape = RoundedCornerShape(50)
+                        )
+                    ),
                     shape = ButtonDefaults.shape(RoundedCornerShape(50)),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = when {
-                            state.isDownloading -> stringResource(R.string.update_downloading_ellipsis)
+                            state.isDownloading -> stringResource(R.string.update_cancel_download)
                             state.downloadedApkPath != null -> stringResource(R.string.update_install)
                             state.errorMessage != null -> stringResource(R.string.action_retry)
-                            else -> stringResource(R.string.update_download)
+                            else -> stringResource(R.string.update_download_and_update)
                         },
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
-            if (!state.isDownloading) {
-                if (isInstalledUpdate) {
-                    AutoDismissCloseButton(
-                        paused = autoDismissPaused || bannerHasFocus,
-                        onDismiss = onDismiss
-                    )
-                } else {
-                    UpdateBannerIconButton(
-                        icon = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.update_close),
-                        onClick = onDismiss
-                    )
-                }
+            if (isInstalledUpdate && !state.isDownloading) {
+                AutoDismissCloseButton(
+                    paused = autoDismissPaused || bannerHasFocus,
+                    onDismiss = onDismiss
+                )
             }
         }
     }

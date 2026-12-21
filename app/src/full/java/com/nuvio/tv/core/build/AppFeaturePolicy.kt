@@ -2,8 +2,7 @@ package com.nuvio.tv.core.build
 
 object AppFeaturePolicy {
     val pluginsEnabled: Boolean = true
-    // Fail-closed until the isolated KestrelTV update channel and security prerequisites are enabled.
-    val inAppUpdatesEnabled: Boolean = false
+    val inAppUpdatesEnabled: Boolean = true
     val inAppTrailerPlaybackEnabled: Boolean = true
     val externalTrailerPlaybackEnabled: Boolean = true
     val supportNuvioEnabled: Boolean = true
