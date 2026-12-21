@@ -84,6 +84,11 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
 /** Extracts data from the Matroska and WebM container formats. */
 @UnstableApi
 public class MatroskaExtractor implements Extractor {
+  public interface FirstSampleListener {
+    void onFirstSample(int type, int number, long timeUs);
+  }
+
+  @Nullable public FirstSampleListener firstSampleListener;
 
   /**
    * Creates a factory for {@link MatroskaExtractor} instances with the provided {@link
@@ -2021,6 +2026,10 @@ public class MatroskaExtractor implements Extractor {
   @RequiresNonNull("#1.output")
   private void commitSampleToOutput(
       Track track, long timeUs, @C.BufferFlags int flags, int size, int offset) {
+    if (!track.reportedFirstSample && firstSampleListener != null) {
+      track.reportedFirstSample = true;
+      firstSampleListener.onFirstSample(track.type, track.number, timeUs);
+    }
     if (track.trueHdSampleRechunker != null) {
       track.trueHdSampleRechunker.sampleMetadata(
           track.output, timeUs, flags, size, offset, track.cryptoData);
@@ -3122,6 +3131,7 @@ public class MatroskaExtractor implements Extractor {
     public @MonotonicNonNull String name;
     public @MonotonicNonNull String codecId;
     public int number;
+    private boolean reportedFirstSample;
     public @C.TrackType int type;
     public int defaultSampleDurationNs;
     public int maxBlockAdditionId;

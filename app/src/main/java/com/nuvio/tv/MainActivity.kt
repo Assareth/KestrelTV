@@ -1972,7 +1972,8 @@ private fun ModernSidebarScaffold(
 
     val sidebarSlideX = NuvioTheme.spacing.none
     val sidebarSurfaceAlpha = if (isSidebarExpanded) 1f else 0f
-    val shouldApplySidebarHaze = showSidebar && modernSidebarBlurEnabled
+    val effectiveSidebarBlur = modernSidebarBlurEnabled && !com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier
+    val shouldApplySidebarHaze = showSidebar && effectiveSidebarBlur
     val sidebarTransition = updateTransition(
         targetState = isSidebarExpanded,
         label = "sidebarTransition"
@@ -2213,7 +2214,7 @@ private fun ModernSidebarScaffold(
                         sidebarExpandProgress = sidebarExpandProgress,
                         isSidebarExpanded = isSidebarExpanded,
                         sidebarCollapsePending = sidebarCollapsePending,
-                        blurEnabled = modernSidebarBlurEnabled,
+                        blurEnabled = effectiveSidebarBlur,
                         sidebarHazeState = sidebarHazeState,
                         panelShape = panelShape,
                         drawerItemFocusRequesters = drawerItemFocusRequesters,
@@ -2250,8 +2251,8 @@ private fun ModernSidebarScaffold(
                     iconRes = selectedDrawerItem.iconRes,
                     icon = selectedDrawerItem.icon,
                     iconOnly = isFloatingPillIconOnly && !keepFloatingPillExpanded,
-                    blurEnabled = modernSidebarBlurEnabled,
-                    hazeState = if (modernSidebarBlurEnabled) sidebarHazeState else null,
+                    blurEnabled = effectiveSidebarBlur,
+                    hazeState = if (effectiveSidebarBlur) sidebarHazeState else null,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .offset {

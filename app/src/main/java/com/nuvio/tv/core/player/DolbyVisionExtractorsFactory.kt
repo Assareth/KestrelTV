@@ -47,7 +47,8 @@ internal class DolbyVisionExtractorsFactory(
     private val delegate: ExtractorsFactory,
     private val config: DolbyVisionConversionConfig,
     private val stripDvRpu: Boolean = false,
-    private val stripHdr10PlusSei: Boolean = false
+    private val stripHdr10PlusSei: Boolean = false,
+    private val firstSampleListener: DvMatroskaExtractor.FirstSampleListener? = null
 ) : ExtractorsFactory {
 
     override fun createExtractors(): Array<Extractor> =
@@ -74,7 +75,7 @@ internal class DolbyVisionExtractorsFactory(
                     stripRpuOnly = stripDvRpu && !config.active,
                     stripHdr10PlusSei = stripHdr10PlusSei,
                 )
-            )
+            ).also { it.firstSampleListener = firstSampleListener }
         }
         if (!config.active && !stripDvRpu && !stripHdr10PlusSei) return extractor
         val nalFormat = nalFormatFor(extractor) ?: return extractor

@@ -92,7 +92,10 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         performanceRuntime.start()
         SentryInitializer.start(this, sentrySettingsDataStore)
         PluginRuntimeHooks.onApplicationCreate(this)
-        androidTvChannelSyncService.start()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+            { androidTvChannelSyncService.start() },
+            4_000L
+        )
         serverUserStateProjection.start()
         // Load locale synchronously so it's available before Activity.attachBaseContext.
         // SharedPreferences reads are fast (cached in memory after first access).
@@ -105,8 +108,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         val imageOkHttpClient by lazy {
             val imageDispatcher = okhttp3.Dispatcher().apply {
-                maxRequests = 32
-                maxRequestsPerHost = 16
+                maxRequests = if (MemoryBudget.isLowRamTier) 12 else 32
+                maxRequestsPerHost = if (MemoryBudget.isLowRamTier) 6 else 16
             }
             OkHttpClient.Builder()
                 .dispatcher(imageDispatcher)

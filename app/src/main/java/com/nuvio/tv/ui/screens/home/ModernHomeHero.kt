@@ -137,8 +137,15 @@ internal fun ModernHeroMediaLayer(
     val rawBackdrop by remember { derivedStateOf { heroBackdrop() } }
     val enriching by remember { derivedStateOf { enrichmentActive() } }
     var displayedBackdrop by remember { mutableStateOf(HeroBackdropState.lastDisplayedUrl ?: heroBackdrop()) }
-    if (rawBackdrop != null && rawBackdrop != displayedBackdrop && !enriching) {
-        displayedBackdrop = rawBackdrop!!
+    LaunchedEffect(rawBackdrop, enriching) {
+        val target = rawBackdrop ?: return@LaunchedEffect
+        if (target == displayedBackdrop) return@LaunchedEffect
+        if (displayedBackdrop == null) {
+            displayedBackdrop = target
+        } else if (!enriching) {
+            delay(250L)
+            displayedBackdrop = target
+        }
     }
     val imageModel = remember(
         localContext,
